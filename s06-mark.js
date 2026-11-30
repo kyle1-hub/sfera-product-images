@@ -66,13 +66,13 @@
     return null;
   }
   function cartonRange(job) {
-    var total = parseInt(job.cartonTotal, 10);
+    var total = parseInt(String(job.cartonTotal == null ? "" : job.cartonTotal).replace(/,/g, ""), 10);
     if (isNaN(total) || total < 1) total = 1;
     if (job.isFullSplit || job.isTail) {
-      var from = parseInt(job.cartonFrom, 10);
-      var to = parseInt(job.cartonTo, 10);
+      var from = parseInt(String(job.cartonFrom == null ? "" : job.cartonFrom).replace(/,/g, ""), 10);
+      var to = parseInt(String(job.cartonTo == null ? "" : job.cartonTo).replace(/,/g, ""), 10);
       if (isNaN(from) || from < 1) from = 1;
-      if (isNaN(to) || to < from) to = from;
+      if (isNaN(to) || to < from) return { from: 1, to: total, total: total };
       return { from: from, to: to, total: total };
     }
     return { from: 1, to: total, total: total };
@@ -135,7 +135,7 @@
       var n, f;
       for (n = rg.from; n <= rg.to; n++) {
         for (f = 1; f <= faces; f++) {
-          out.push({ job: job, n: n, total: rg.total, layout: L, tpl: job.tpl });
+          out.push({ job: job, n: n, total: rg.total, layout: L, tpl: job.tpl, seq: f });
         }
       }
     });
@@ -252,9 +252,8 @@
   }
   function rowToJob(row) {
     var det = detectTemplate(row.country || row.port || "");
-    var kind = String(row.packType || "");
-    var isTail = !!row.isTail || kind.indexOf("尾箱") >= 0;
-    var isFull = !!row.isFullSplit || kind.indexOf("满箱") >= 0;
+    var isTail = !!row.isTail;
+    var isFull = !!row.isFullSplit && !isTail;
     return {
       id: String(row.gicode || row.id || "").trim(),
       po: String(row.po || "").trim(),
