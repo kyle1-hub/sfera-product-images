@@ -247,6 +247,9 @@ tbody tr:hover td { background: #e6f6f3; }
 .pg:disabled { color: #cbd5e0; cursor: not-allowed; }
 .empty { text-align: center; color: #a0aec0; padding: 48px 0; }
 .login-wrap { min-height: 100%; display: grid; place-items: center; background: var(--srm-bg); }
+#bootLoad { display: none !important; }
+html.sess-restore #loginBox { display: none !important; }
+html.sess-restore #app { display: grid !important; }
 .login-card {
   width: 380px; background: #fff; border-radius: 4px; overflow: hidden;
   box-shadow: 0 8px 24px rgba(15,23,42,.08);

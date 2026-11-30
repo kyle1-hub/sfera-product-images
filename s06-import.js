@@ -459,6 +459,7 @@
     page = 1;
     renderTable();
     setStatus("客户交期 " + from + " 至 " + to + "，共 " + jobs.length + " 条。尺寸/毛重/每箱/箱号跟单没有则为空。");
+    if (typeof updateNoticeTime === "function") updateNoticeTime();
   }
 
   async function importFile(file) {
@@ -680,6 +681,7 @@
     fillEditor(null);
     renderTable();
     setStatus("请先选择客户交货日期，再点确认。");
+    if (typeof updateNoticeTime === "function") updateNoticeTime();
   }
 
   global.S06NoticeImport = {
@@ -696,6 +698,7 @@
       setStatus("请先选择客户交货日期，再点确认。");
     },
     reload: function () { if (queried) loadFromFollow(); else renderTable(); },
-    jobs: function () { return jobs; }
+    jobs: function () { return jobs; },
+    isQueried: function () { return !!queried; }
   };
 })(window);

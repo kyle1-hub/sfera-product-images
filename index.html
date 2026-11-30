@@ -9,10 +9,14 @@
 <title>发票号查询</title>
 <script>
 /*OFFICIAL_BOUNCE*/if (location.hostname === "127.0.0.1" || location.hostname === "localhost") { location.replace("https://kyle1-hub.github.io/sfera-product-images/"); }
+try {
+  var __sess = JSON.parse(sessionStorage.getItem("invoice.session") || "null");
+  if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
+} catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261130g" />
-<link rel="stylesheet" href="s06-mark.css?v=20261130g" />
-<link rel="stylesheet" href="s06-import.css?v=20261130g" />
+<link rel="stylesheet" href="srm.css?v=20261130j" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130j" />
+<link rel="stylesheet" href="s06-import.css?v=20261130j" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -66,17 +70,73 @@
       </div>
       <div class="card table-card" id="panelPack">
         <div class="tabs"><span class="on" id="packTabLabel">A71-装箱明细</span><span class="pack-time" id="packTime"></span></div>
-        <div class="table-wrap">
-          <table>
-            <thead id="phead"></thead>
-            <tbody id="pbody"></tbody>
-          </table>
-          <div class="empty" id="pempty" hidden>暂无数据</div>
+        <div class="s06p-work" id="s06pWork">
+          <div class="table-wrap">
+            <table>
+              <thead id="phead"></thead>
+              <tbody id="pbody"></tbody>
+            </table>
+            <div class="empty" id="pempty" hidden>暂无数据</div>
+          </div>
+          <div class="s06i-editor" id="s06p-editor">
+            <div class="s06i-hint" id="s06p-empty">点左边一行，在右侧修改箱唛。</div>
+            <div id="s06p-editor-form" style="display:none">
+              <div class="s06i-block"><h4>1. 装箱明细自动带出</h4><div class="bd">
+                <div class="s06i-row2">
+                  <div class="s06i-field"><label>PO</label><input id="s06p-f-po" readonly></div>
+                  <div class="s06i-field"><label>HO</label><input id="s06p-f-ho" readonly></div>
+                </div>
+                <div class="s06i-field"><label>RANGE</label><input id="s06p-f-range"></div>
+                <div class="s06i-row2">
+                  <div class="s06i-field"><label>箱唛模板</label>
+                    <select id="s06p-f-tpl">
+                      <option value="">未识别 — 请选择</option>
+                      <option value="AU">AU / MEL（四个面）</option>
+                      <option value="QD">QD 青岛（四个面）</option>
+                      <option value="POL">POL 波兰（两个侧唛）</option>
+                      <option value="USA">USA 美国（两个侧唛）</option>
+                    </select>
+                  </div>
+                  <div class="s06i-field"><label>目的港</label><input id="s06p-f-meta" readonly></div>
+                </div>
+                <div class="s06i-field"><label>签约数</label><input id="s06p-f-qty-order"></div>
+              </div></div>
+              <div class="s06i-block"><h4>2. 工厂手填 <span>必填</span></h4><div class="bd">
+                <div class="s06i-field"><label>DIMMENSIONS（必须 长*宽*高）</label><input id="s06p-f-dims" placeholder="52*36*20"></div>
+                <div class="s06i-row2">
+                  <div class="s06i-field"><label>GROSS WEIGHT</label><input id="s06p-f-gw" placeholder="8.50"></div>
+                  <div class="s06i-field"><label>QUANTITY IN CARTON</label><input id="s06p-f-qty" placeholder="80"></div>
+                </div>
+                <div class="s06i-of">
+                  <div class="s06i-field"><label>CARTON NUMBER</label><input id="s06p-f-from" placeholder="1"></div>
+                  <div class="of">OF</div>
+                  <div class="s06i-field"><label>总箱数</label><input id="s06p-f-total" placeholder="10"></div>
+                </div>
+              </div></div>
+              <div class="s06i-block"><h4>3. 排版和判定结果</h4><div class="bd">
+                <div class="s06i-row2">
+                  <div class="s06i-field"><label>排版</label>
+                    <select id="s06p-f-layout">
+                      <option value="auto">自动（按尺寸）</option>
+                      <option value="2">一开二 · 20×13cm</option>
+                      <option value="4">一开四 · 13.9×9.6cm</option>
+                    </select>
+                  </div>
+                  <div class="s06i-field"><label>判定结果</label><input id="s06p-f-layout-result" readonly></div>
+                </div>
+              </div></div>
+              <div class="s06i-block"><h4>4. 提交箱唛打印信息</h4><div class="bd">
+                <p class="s06i-hint">提交时统一检查格式、重量、纸箱尺寸、数量。通过后出预览，确认 OK 才能导出。</p>
+                <button class="btn" type="button" id="s06p-btn-submit">提交预览</button>
+                <p class="s06i-err" id="s06p-submit-status"></p>
+              </div></div>
+            </div>
+          </div>
         </div>
         <div class="pager" id="ppager"></div>
       </div>
       <div class="card table-card" id="panelS06Import">
-        <div class="tabs"><span class="on">出货通知单导入模式</span></div>
+        <div class="tabs"><span class="on">出货通知单导入模式</span><span class="pack-time" id="s06i-time"></span></div>
         <div class="s06i-toolbar">
           <button class="btn" type="button" id="s06i-btn-import">带出跟单数据</button>
           <input type="file" id="s06i-file" accept=".xlsx,.xlsm,.xls" hidden>
@@ -213,10 +273,10 @@
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261130g"></script>
-<script src="grid.js?v=20261130g"></script>
-<script src="s06-mark.js?v=20261130g"></script>
-<script src="s06-import.js?v=20261130g"></script>
+<script src="crypto-lib.js?v=20261130j"></script>
+<script src="grid.js?v=20261130j"></script>
+<script src="s06-mark.js?v=20261130j"></script>
+<script src="s06-import.js?v=20261130j"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -287,15 +347,14 @@ function applyPackPayload(payload) {
 }
 function bindPackKind(kind) {
   const allow = allowedPackMenus();
-  if (allow.length && !allow.includes(kind === "s06" ? "s06" : "a71")) return;
-  packKind = kind === "s06" ? "s06" : "a71";
+  const next = kind === "s06" ? "s06" : "a71";
+  if (allow.length && !allow.includes(next)) return;
+  saveUiSlot();
+  packKind = next;
   packing = packingSets[packKind] || packingSets.a71;
-  packSelected = new Set();
   packWidths = [];
-  filters = {};
-  page = 1;
-  if (packKind === "s06") s06PackQueried = false;
-  setView("pack");
+  loadUiSlot(next === "s06" ? "s06pack" : "a71");
+  setView("pack", { skipSave: true, skipLoad: true });
 }
 let users = { users: [] };
 let packWidths = [];
@@ -370,6 +429,7 @@ function isAdminUser(name) { return String(name || "").trim().toUpperCase() === 
 function clearSession() {
   try { sessionStorage.removeItem(SESSION_KEY); } catch (e) {}
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  try { sessionStorage.removeItem("invoice.ui"); } catch (e) {}
 }
 function saveSession(username, password) {
   const rec = { username, password: String(password || "").trim(), last: Date.now() };
@@ -408,6 +468,7 @@ const PAGE_SIZES = [50, 100, 200, 500];
 function valOf(row, key) {
   if (packKind === "s06" && view === "pack") {
     if (key === "tpl") {
+      if (row.s06Tpl) return row.s06Tpl;
       if (window.S06Mark && typeof S06Mark.layoutInfoFromRow === "function") {
         return S06Mark.layoutInfoFromRow(row).tpl || "";
       }
@@ -423,7 +484,9 @@ function valOf(row, key) {
       return "";
     }
     if (key === "cartonNo") {
-      const total = String(row.qtp || row.cartonTotal || "").trim();
+      const from = String(row.cartonFrom || "").trim();
+      const total = String(row.cartonTotal || row.qtp || "").trim();
+      if (from && total) return from + " OF " + total;
       if (total) return "1 OF " + total;
       return String(row.packnum || "").trim();
     }
@@ -471,7 +534,57 @@ const NOTICE_FILTER_COLS = [
 ];
 let packSelected = new Set();
 let s06PackQueried = false;
+let s06PackEditKey = "";
+let s06PackEditorBound = false;
 let s06Confirmed = new Set();
+const UI_KEY = "invoice.ui";
+let viewStates = {
+  a71: { filters: {}, page: 1, selected: [] },
+  s06pack: { filters: {}, page: 1, queried: false, selected: [] },
+  s06import: { filters: {}, page: 1, queried: false },
+};
+function uiSlotName(v, kind) {
+  v = v == null ? view : v;
+  kind = kind == null ? packKind : kind;
+  if (v === "s06import") return "s06import";
+  if (kind === "s06") return "s06pack";
+  return "a71";
+}
+function persistUi() {
+  try {
+    sessionStorage.setItem(UI_KEY, JSON.stringify({
+      view: view,
+      packKind: packKind,
+      pageSize: pageSize,
+      states: viewStates
+    }));
+  } catch (e) {}
+}
+function readUiState() {
+  try { return JSON.parse(sessionStorage.getItem(UI_KEY) || "null"); } catch (e) { return null; }
+}
+function hydrateUiState() {
+  const ui = readUiState();
+  if (ui && ui.states) viewStates = Object.assign(viewStates, ui.states);
+  if (ui && ui.pageSize) pageSize = ui.pageSize;
+}
+function saveUiSlot() {
+  const k = uiSlotName();
+  viewStates[k] = {
+    filters: Object.assign({}, filters),
+    page: page,
+    queried: k === "s06pack" ? !!s06PackQueried : (k === "s06import" && window.S06NoticeImport && S06NoticeImport.isQueried ? S06NoticeImport.isQueried() : !!(viewStates[k] && viewStates[k].queried)),
+    selected: k === "s06import" ? [] : Array.from(packSelected || []),
+  };
+  persistUi();
+}
+function loadUiSlot(k) {
+  const st = viewStates[k] || { filters: {}, page: 1 };
+  filters = Object.assign({}, st.filters || {});
+  page = st.page || 1;
+  if (k === "s06pack") s06PackQueried = !!st.queried;
+  if (k !== "s06import") packSelected = new Set(st.selected || []);
+}
 function scopedHistoryRows() {
   const allow = allowedPackMenus();
   const chunks = [];
@@ -682,6 +795,7 @@ function renderFilters() {
     page = 1;
     if (view === "s06import" && window.S06NoticeImport) S06NoticeImport.reset();
     if (view === "pack" && packKind === "s06") s06PackQueried = false;
+    saveUiSlot();
     renderFilters();
     refreshCurrentView();
   };
@@ -711,12 +825,14 @@ function runQuery() {
   if (view === "s06import") {
     if (!requireDeliveryDates()) return;
     if (window.S06NoticeImport) S06NoticeImport.query();
+    saveUiSlot();
     return;
   }
   if (view === "pack" && packKind === "s06") {
     if (!requireDeliveryDates()) return;
     s06PackQueried = true;
   }
+  saveUiSlot();
   refreshCurrentView();
 }
 function fillPager(elId, total) {
@@ -793,7 +909,7 @@ function renderPack() {
       const n = start + i + 1;
       const key = rowKey(row, n);
       const checked = packSelected.has(key) ? "checked" : "";
-      return "<tr>" +
+      return `<tr data-pid="${esc(key)}" class="${s06PackEditKey === key ? "s06i-on" : ""}">` +
         `<td class="num"><input type="checkbox" class="chk pack-chk" data-id="${esc(key)}" ${checked} /></td>` +
         `<td class="num">${n}</td>` +
         cols.map(c => `<td title="${esc(valOf(row, c.key))}">${esc(valOf(row, c.key))}</td>`).join("") +
@@ -835,6 +951,144 @@ function renderPack() {
   const el = document.getElementById("packTime");
   if (el) el.textContent = t ? "数据更新时间：" + t : "";
   updatePackSelCount();
+  bindS06PackEditor();
+  if (packKind === "s06") {
+    const body = document.getElementById("pbody");
+    if (body) body.onclick = onS06PackRowClick;
+    if (s06PackEditKey) {
+      const row = findPackRowByKey(s06PackEditKey, rows);
+      if (row) fillS06PackEditor(row);
+    }
+  }
+}
+function updateNoticeTime() {
+  const t = (packingSets.s06 && (packingSets.s06.noticeFetchedAt || packingSets.s06.fetchedAt)) || "";
+  const el = document.getElementById("s06i-time");
+  if (el) el.textContent = t ? "数据更新时间：" + t : "";
+}
+function findPackRowByKey(key, list) {
+  const rows = list || filteredPackList();
+  for (let i = 0; i < rows.length; i++) {
+    if (rowKey(rows[i], i + 1) === key) return rows[i];
+  }
+  const all = packing.rows || [];
+  for (let i = 0; i < all.length; i++) {
+    if (rowKey(all[i], i + 1) === key) return all[i];
+  }
+  return null;
+}
+function s06p(id) { return document.getElementById(id); }
+function s06PackLayoutText(row) {
+  if (!window.S06Mark) return "";
+  const job = {
+    tpl: row.s06Tpl || valOf(row, "tpl"),
+    dims: row.cartonSize || (window.S06Mark.layoutInfoFromRow ? "" : ""),
+    layout: row.s06Layout || "auto"
+  };
+  if (window.S06Mark.layoutInfoFromRow) {
+    const info = S06Mark.layoutInfoFromRow(Object.assign({}, row, { s06Tpl: row.s06Tpl }));
+    if (row.s06Layout === "2") return "一开二 20×13";
+    if (row.s06Layout === "4") return "一开四 13.9×9.6";
+    if (info.layout === "2") return "一开二 20×13";
+    if (info.layout === "4") return "一开四 13.9×9.6";
+    return row.cartonSize ? "尺寸格式不对" : "";
+  }
+  return "";
+}
+function fillS06PackEditor(row) {
+  const empty = s06p("s06p-empty");
+  const form = s06p("s06p-editor-form");
+  if (!row) {
+    if (empty) empty.style.display = "";
+    if (form) form.style.display = "none";
+    return;
+  }
+  if (empty) empty.style.display = "none";
+  if (form) form.style.display = "";
+  const dims = String(row.cartonSize || "").trim() || [row.packlong, row.packwidth, row.packhigh].filter(Boolean).join("*");
+  const total = String(row.cartonTotal || row.qtp || "").trim();
+  s06p("s06p-f-po").value = row.po || "";
+  s06p("s06p-f-ho").value = row.ho || "";
+  s06p("s06p-f-range").value = row.range || "";
+  s06p("s06p-f-tpl").value = row.s06Tpl || valOf(row, "tpl") || "";
+  s06p("s06p-f-meta").value = row.country || "";
+  s06p("s06p-f-qty-order").value = row.qtyOrder || "";
+  s06p("s06p-f-dims").value = dims;
+  s06p("s06p-f-gw").value = row.gross || "";
+  s06p("s06p-f-qty").value = row.perCarton || "";
+  s06p("s06p-f-from").value = row.cartonFrom || "1";
+  s06p("s06p-f-total").value = total;
+  s06p("s06p-f-layout").value = row.s06Layout || "auto";
+  s06p("s06p-f-layout-result").value = s06PackLayoutText(row);
+  const st = s06p("s06p-submit-status");
+  if (st) st.textContent = "";
+}
+function readS06PackEditor() {
+  const row = findPackRowByKey(s06PackEditKey);
+  if (!row) return null;
+  const dims = (s06p("s06p-f-dims").value || "").trim();
+  row.range = (s06p("s06p-f-range").value || "").trim();
+  row.s06Tpl = s06p("s06p-f-tpl").value || "";
+  row.qtyOrder = (s06p("s06p-f-qty-order").value || "").trim();
+  row.cartonSize = dims;
+  const parts = dims.replace(/[xX×／/]/g, "*").split("*");
+  if (parts.length >= 3) {
+    row.packlong = parts[0].trim();
+    row.packwidth = parts[1].trim();
+    row.packhigh = parts[2].trim();
+  }
+  row.gross = (s06p("s06p-f-gw").value || "").trim();
+  row.perCarton = (s06p("s06p-f-qty").value || "").trim();
+  row.cartonFrom = (s06p("s06p-f-from").value || "").trim();
+  row.cartonTotal = (s06p("s06p-f-total").value || "").trim();
+  if (row.cartonTotal) row.qtp = row.cartonTotal;
+  row.s06Layout = s06p("s06p-f-layout").value || "auto";
+  s06p("s06p-f-layout-result").value = s06PackLayoutText(row);
+  return row;
+}
+function onS06PackRowClick(ev) {
+  if (packKind !== "s06") return;
+  if (ev.target && ev.target.classList && ev.target.classList.contains("pack-chk")) return;
+  const tr = ev.target.closest ? ev.target.closest("tr") : null;
+  if (!tr || !tr.getAttribute("data-pid")) return;
+  s06PackEditKey = tr.getAttribute("data-pid");
+  const row = findPackRowByKey(s06PackEditKey);
+  fillS06PackEditor(row);
+  document.querySelectorAll("#pbody tr").forEach(n => n.classList.toggle("s06i-on", n.getAttribute("data-pid") === s06PackEditKey));
+}
+function bindS06PackEditor() {
+  if (s06PackEditorBound) return;
+  const form = s06p("s06p-editor-form");
+  if (!form) return;
+  s06PackEditorBound = true;
+  ["s06p-f-range", "s06p-f-tpl", "s06p-f-qty-order", "s06p-f-dims", "s06p-f-gw", "s06p-f-qty", "s06p-f-from", "s06p-f-total", "s06p-f-layout"].forEach(id => {
+    const el = s06p(id);
+    if (!el) return;
+    el.onchange = el.onblur = () => {
+      const row = readS06PackEditor();
+      if (row) renderPack();
+    };
+  });
+  const btn = s06p("s06p-btn-submit");
+  if (btn) btn.onclick = submitS06PackEditor;
+}
+async function submitS06PackEditor() {
+  const row = readS06PackEditor();
+  if (!row) { ask("请先点左边一行"); return; }
+  const st = s06p("s06p-submit-status");
+  if (!window.S06Mark) { ask("箱唛组件未加载"); return; }
+  try {
+    await S06Mark.review([row], { confirmMismatch: s06AskYesNo });
+    const id = String(row.gicode || row.id || "").trim();
+    if (id) s06Confirmed.add(id);
+    if (st) st.textContent = "已确认，可导出箱唛 PDF";
+    show("已确认OK，可以导出箱唛PDF");
+    renderPack();
+  } catch (e) {
+    if (String(e && e.message) === "已返回修改") return;
+    if (st) st.textContent = e.message || "预览失败";
+    ask((e && e.message) ? e.message : "预览失败");
+  }
 }
 function syncPackCheckAll(rows) {
   const all = document.getElementById("packCheckAll");
@@ -1716,11 +1970,14 @@ function nowText() {
   return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes()) + ":" + p(d.getSeconds());
 }
 function operatorName() { return String(currentUser.username || "").trim().toUpperCase() || "ADMIN"; }
-function setView(name) {
+function setView(name, opts) {
+  opts = opts || {};
   if (!currentUser.isAdmin && name !== "pack" && name !== "history" && name !== "s06import") name = "pack";
+  if (!opts.skipSave) saveUiSlot();
   view = name;
-  page = 1;
+  if (name === "s06import") packKind = "s06";
   packing = packingSets[packKind] || packingSets.a71;
+  if (!opts.skipLoad) loadUiSlot(uiSlotName());
   document.getElementById("navUsers").classList.toggle("active", name === "users");
   document.getElementById("navPack").classList.toggle("active", name === "pack" && packKind === "a71");
   const navS06 = document.getElementById("navPackS06");
@@ -1735,6 +1992,8 @@ function setView(name) {
   document.getElementById("navHistory").classList.toggle("active", name === "history");
   document.getElementById("panelUsers").style.display = name === "users" ? "block" : "none";
   document.getElementById("panelPack").style.display = name === "pack" ? "block" : "none";
+  document.getElementById("panelPack").classList.toggle("s06-split", name === "pack" && packKind === "s06");
+  if (typeof updateNoticeTime === "function") updateNoticeTime();
   document.getElementById("panelHistory").style.display = name === "history" ? "block" : "none";
   const imp = document.getElementById("panelS06Import");
   if (imp) imp.style.display = name === "s06import" ? "block" : "none";
@@ -1754,7 +2013,11 @@ function setView(name) {
   if (name === "users") renderUsers();
   if (name === "pack") renderPack();
   if (name === "history") renderHistory();
-  if (name === "s06import" && window.S06NoticeImport) S06NoticeImport.bind();
+  if (name === "s06import" && window.S06NoticeImport) {
+    S06NoticeImport.bind();
+    if (viewStates.s06import && viewStates.s06import.queried) S06NoticeImport.query();
+  }
+  persistUi();
 }
 function renderToolbar() {
   const bar = document.getElementById("toolbar");
@@ -1853,7 +2116,6 @@ async function applyUpdatedVault() {
   const payload = await unlockPack(packFile, pwd);
   applyPackPayload(payload);
   if (payload.users) users = { users: payload.users };
-  page = 1;
   renderFilters();
   redrawCurrentView();
   return payload;
@@ -2196,6 +2458,7 @@ document.getElementById("navPackS06").onclick = (e) => {
   e.preventDefault();
   const g = document.getElementById("navS06Group");
   if (g) g.classList.add("open");
+  if (view === "s06import" || (view === "pack" && packKind === "s06")) return;
   bindPackKind("s06");
 };
 document.getElementById("navPackS06List").onclick = (e) => { e.preventDefault(); bindPackKind("s06"); };
@@ -2215,6 +2478,7 @@ async function reloadView() {
   setTimeout(() => { const m = document.getElementById("msg"); if (m) m.style.display = "none"; }, 1200);
 }
 function afterLogin() {
+  document.documentElement.classList.remove("sess-restore");
   document.getElementById("loginBox").style.display = "none";
   document.getElementById("app").style.display = "grid";
   if (IS_TEST) {
@@ -2247,7 +2511,22 @@ function afterLogin() {
   document.getElementById("navHistory").style.display = currentUser.isAdmin ? "" : "none";
   if (allow.length && !allow.includes(packKind)) packKind = allow[0];
   packing = packingSets[packKind] || packingSets.a71;
-  setView(allow.length ? "pack" : (currentUser.isAdmin ? "users" : "history"));
+  hydrateUiState();
+  const ui = readUiState();
+  let start = allow.length ? "pack" : (currentUser.isAdmin ? "users" : "history");
+  if (ui && ui.view === "s06import" && allow.includes("s06")) {
+    packKind = "s06";
+    start = "s06import";
+  } else if (ui && ui.view === "pack" && ui.packKind === "s06" && allow.includes("s06")) {
+    packKind = "s06";
+    start = "pack";
+  } else if (ui && ui.view === "pack" && ui.packKind === "a71" && allow.includes("a71")) {
+    packKind = "a71";
+    start = "pack";
+  } else if (ui && ui.view === "users" && currentUser.isAdmin) start = "users";
+  else if (ui && ui.view === "history") start = "history";
+  loadUiSlot(uiSlotName(start, packKind));
+  setView(start, { skipSave: true, skipLoad: true });
   touchSession();
   if (!idleBound) {
     idleBound = true;
@@ -2334,6 +2613,7 @@ async function tryLogin(fromSaved) {
     afterLogin();
   } catch (e) {
     if (fromSaved) {
+      document.documentElement.classList.remove("sess-restore");
       clearSession();
       document.getElementById("loginBox").style.display = "";
       document.getElementById("app").style.display = "none";
@@ -2350,9 +2630,13 @@ document.getElementById("loginPass").addEventListener("keydown", e => { if (e.ke
 document.getElementById("loginUser").addEventListener("keydown", e => { if (e.key === "Enter") tryLogin(false); });
 function restoreSession() {
   try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
+  hydrateUiState();
   try {
     const saved = readSession();
-    if (!saved || !saved.username) return;
+    if (!saved || !saved.username) {
+      document.documentElement.classList.remove("sess-restore");
+      return;
+    }
     document.getElementById("loginUser").value = saved.username;
     document.getElementById("loginPass").value = saved.password || "";
     tryLogin(true);
