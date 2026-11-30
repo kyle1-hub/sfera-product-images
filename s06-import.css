@@ -9,10 +9,7 @@
 }
 #panelS06Import { display: none; }
 #panelS06Import .pager { flex-shrink: 0; }
-#panelS06Import .s06i-toolbar {
-  display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
-  padding: 10px 12px; border-bottom: 1px solid var(--srm-border);
-}
+#panelS06Import .s06i-toolbar { display: none; }
 #panelS06Import .s06i-filters {
   display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
   padding: 8px 12px; border-bottom: 1px solid var(--srm-border); font-size: 12px;
@@ -24,7 +21,9 @@
 }
 #panelS06Import .s06i-work { display: flex; min-height: 420px; }
 #panelS06Import .s06i-list { flex: 1; min-width: 0; overflow: auto; max-height: calc(100vh - 280px); }
-#panelS06Import .s06i-list table { width: max-content; min-width: 100%; }
+#panelS06Import .s06i-list table { width: max-content; min-width: 100%; table-layout: auto; }
+#s06i-table th:nth-child(6), #s06i-table td:nth-child(6) { min-width: 180px; }
+#s06i-table th:nth-child(12), #s06i-table td:nth-child(12) { min-width: 140px; }
 #panelS06Import .s06i-editor {
   width: 360px; flex-shrink: 0; border-left: 1px solid var(--srm-border);
   overflow: auto; max-height: calc(100vh - 280px); padding: 10px 12px; background: #fafbfc;

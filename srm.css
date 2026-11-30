@@ -177,6 +177,15 @@ body {
   padding: 6px 8px; font: inherit; cursor: pointer; color: #2d3748; white-space: nowrap;
 }
 .combo-list button:hover { background: #e6f6f3; color: var(--srm-green); }
+.ops-row {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
+  padding: 4px 0 4px; overflow-x: auto;
+}
+.ops-btns {
+  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
+  width: auto !important;
+}
+.ops-btns .sel-count { margin-left: 0; line-height: 30px; white-space: nowrap; }
 .actions { width: 100%; display: flex; justify-content: center; gap: 10px; padding: 8px 0 4px; }
 .btn {
   height: 30px; padding: 0 18px; border: 0; border-radius: 2px;
@@ -192,6 +201,8 @@ body {
 th.num, td.num { text-align: center; }
 .table-card { padding: 0; overflow: hidden; }
 .tabs { display: flex; gap: 0; align-items: center; border-bottom: 1px solid var(--srm-border); padding: 0 8px; }
+.tabs-timeonly { justify-content: flex-end; min-height: 38px; }
+.tabs-timeonly .on { display: none; }
 .tabs span, .tabs a {
   display: inline-block; padding: 10px 14px; color: var(--srm-text); text-decoration: none;
   border-bottom: 2px solid transparent; font-size: 13px;
@@ -230,7 +241,7 @@ th.drag-over { box-shadow: inset 2px 0 0 var(--srm-green); }
 }
 td {
   padding: 8px 10px; border-bottom: 1px solid #edf2f7;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  white-space: nowrap; overflow: visible; text-overflow: clip;
 }
 tbody tr:nth-child(even) td { background: var(--srm-row); }
 tbody tr:hover td { background: #e6f6f3; }

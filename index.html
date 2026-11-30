@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261130j" />
-<link rel="stylesheet" href="s06-mark.css?v=20261130j" />
-<link rel="stylesheet" href="s06-import.css?v=20261130j" />
+<link rel="stylesheet" href="srm.css?v=20261130s" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130s" />
+<link rel="stylesheet" href="s06-import.css?v=20261130s" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -39,8 +39,8 @@ try {
       <div class="nav-group" id="navS06Group">
         <a href="javascript:void(0)" id="navPackS06" class="nav-parent">S06-装箱明细</a>
         <div class="nav-sub">
-          <a href="javascript:void(0)" id="navPackS06List">装箱明细</a>
           <a href="javascript:void(0)" id="navPackS06Import">出货通知单导入模式</a>
+          <a href="javascript:void(0)" id="navPackS06List">装箱明细</a>
         </div>
       </div>
       <a href="javascript:void(0)" id="navHistory">历史日志</a>
@@ -55,7 +55,9 @@ try {
       <div class="card">
         <form class="filters" id="filters" onsubmit="return false;"></form>
         <div class="actions" id="filterActions"></div>
-        <div class="filters" style="gap:8px;justify-content:flex-start" id="toolbar"></div>
+        <div class="ops-row">
+          <div class="ops-btns" id="toolbar"></div>
+        </div>
         <div class="okmsg" id="msg"></div>
       </div>
       <div class="card table-card" id="panelUsers" style="display:none">
@@ -69,7 +71,7 @@ try {
         <div class="pager" id="userPager"></div>
       </div>
       <div class="card table-card" id="panelPack">
-        <div class="tabs"><span class="on" id="packTabLabel">A71-装箱明细</span><span class="pack-time" id="packTime"></span></div>
+        <div class="tabs tabs-timeonly"><span class="on" id="packTabLabel">A71-装箱明细</span><span class="pack-time" id="packTime"></span></div>
         <div class="s06p-work" id="s06pWork">
           <div class="table-wrap">
             <table>
@@ -136,16 +138,14 @@ try {
         <div class="pager" id="ppager"></div>
       </div>
       <div class="card table-card" id="panelS06Import">
-        <div class="tabs"><span class="on">出货通知单导入模式</span><span class="pack-time" id="s06i-time"></span></div>
+        <div class="tabs tabs-timeonly"><span class="on">出货通知单导入模式</span><span class="pack-time" id="s06i-time"></span></div>
         <div class="s06i-toolbar">
-          <button class="btn" type="button" id="s06i-btn-import">带出跟单数据</button>
           <input type="file" id="s06i-file" accept=".xlsx,.xlsm,.xls" hidden>
           <button class="btn btn-blue" type="button" id="s06i-btn-preview">预览所选箱唛</button>
           <button class="btn btn-blue" type="button" id="s06i-btn-pdf">导出已确认订单箱唛*PDF格式</button>
           <button class="btn" type="button" id="s06i-btn-batch">批量确认</button>
           <button class="btn" type="button" id="s06i-btn-confirmed">已确认列</button>
           <button class="btn btn-plain" type="button" id="s06i-btn-clear">清空清单</button>
-          <span class="s06i-hint" id="s06i-status"></span>
         </div>
         <div class="s06i-work">
           <div class="s06i-list table-wrap">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261130j"></script>
-<script src="grid.js?v=20261130j"></script>
-<script src="s06-mark.js?v=20261130j"></script>
-<script src="s06-import.js?v=20261130j"></script>
+<script src="crypto-lib.js?v=20261130s"></script>
+<script src="grid.js?v=20261130s"></script>
+<script src="s06-mark.js?v=20261130s"></script>
+<script src="s06-import.js?v=20261130s"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -794,7 +794,11 @@ function renderFilters() {
     filters = {};
     page = 1;
     if (view === "s06import" && window.S06NoticeImport) S06NoticeImport.reset();
-    if (view === "pack" && packKind === "s06") s06PackQueried = false;
+    if (view === "pack" && packKind === "s06") {
+      s06PackQueried = false;
+      s06PackEditKey = "";
+      if (typeof fillS06PackEditor === "function") fillS06PackEditor(null);
+    }
     saveUiSlot();
     renderFilters();
     refreshCurrentView();
@@ -955,9 +959,13 @@ function renderPack() {
   if (packKind === "s06") {
     const body = document.getElementById("pbody");
     if (body) body.onclick = onS06PackRowClick;
-    if (s06PackEditKey) {
+    if (!s06PackQueried) {
+      s06PackEditKey = "";
+      fillS06PackEditor(null);
+    } else if (s06PackEditKey) {
       const row = findPackRowByKey(s06PackEditKey, rows);
       if (row) fillS06PackEditor(row);
+      else { s06PackEditKey = ""; fillS06PackEditor(null); }
     }
   }
 }
@@ -2026,7 +2034,13 @@ function renderToolbar() {
   } else if (view === "history") {
     bar.innerHTML = "";
   } else if (view === "s06import") {
-    bar.innerHTML = (currentUser.isAdmin ? `<button class="btn" id="btnUpdatePack">更新数据</button>` : "") +
+    bar.innerHTML =
+      `<button class="btn btn-blue" type="button" id="s06i-btn-preview">预览所选箱唛</button>` +
+      `<button class="btn btn-blue" type="button" id="s06i-btn-pdf">导出箱唛PDF</button>` +
+      `<button class="btn" type="button" id="s06i-btn-batch">批量确认</button>` +
+      `<button class="btn" type="button" id="s06i-btn-confirmed">已确认列</button>` +
+      `<button class="btn btn-plain" type="button" id="s06i-btn-clear">清空清单</button>` +
+      (currentUser.isAdmin ? `<button class="btn" id="btnUpdatePack">更新数据</button>` : "") +
       (currentUser.isAdmin && IS_TEST ? `<button class="btn btn-plain" id="btnPublishOfficial">发布正式版</button>` : "");
   } else {
     const updateBtn = currentUser.isAdmin
@@ -2493,11 +2507,7 @@ function afterLogin() {
   }
   document.getElementById("who").innerHTML =
     (currentUser.name || currentUser.username) +
-    '　<button type="button" class="btn btn-text" id="btnPwd">改密码</button>' +
-    '　<button type="button" class="btn btn-text" id="btnReload">刷新</button>' +
     '　<button type="button" class="btn btn-text" id="btnOut">退出</button>';
-  document.getElementById("btnPwd").onclick = openChangePassword;
-  document.getElementById("btnReload").onclick = reloadView;
   document.getElementById("btnOut").onclick = () => {
     clearSession();
     location.reload();

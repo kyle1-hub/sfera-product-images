@@ -458,7 +458,6 @@
     if (newJobs.length && hist.length) recallHistory(newJobs);
     page = 1;
     renderTable();
-    setStatus("客户交期 " + from + " 至 " + to + "，共 " + jobs.length + " 条。尺寸/毛重/每箱/箱号跟单没有则为空。");
     if (typeof updateNoticeTime === "function") updateNoticeTime();
   }
 
@@ -610,8 +609,46 @@
   }
 
   var bound = false;
+  function wireToolbar() {
+    if ($("s06i-btn-preview")) $("s06i-btn-preview").onclick = previewSelected;
+    if ($("s06i-btn-pdf")) $("s06i-btn-pdf").onclick = exportConfirmed;
+    if ($("s06i-btn-clear")) $("s06i-btn-clear").onclick = function () {
+      ask("清空本页已填箱规和确认状态？跟单行会重新带出。", function () {
+        jobs = []; currentId = ""; persist();
+        if (queried) loadFromFollow();
+        else { renderTable(); fillEditor(null); }
+      });
+    };
+    if ($("s06i-btn-batch")) $("s06i-btn-batch").onclick = function () {
+      var vis = visibleJobs();
+      var ready = vis.filter(function (j) {
+        return j.dims && j.gw && j.qtyCtn && j.cartonFrom && j.cartonTotal && j.tpl;
+      });
+      if (!ready.length) {
+        ask("当前列表里没有填完箱规/毛重/每箱/箱号/模板的行，无法确认。");
+        return;
+      }
+      var n = 0;
+      ready.forEach(function (j) {
+        if (!j.confirmed) { j.confirmed = true; j.checked = true; n++; }
+      });
+      persist();
+      renderTable();
+      ask(n ? ("已批量确认 " + n + " 条，可导出 PDF。") : "当前可确认的行都已确认过。");
+    };
+    if ($("s06i-btn-confirmed")) {
+      $("s06i-btn-confirmed").textContent = filterConfirmed ? "全部列" : "已确认列";
+      $("s06i-btn-confirmed").onclick = function () {
+        filterConfirmed = !filterConfirmed;
+        this.textContent = filterConfirmed ? "全部列" : "已确认列";
+        page = 1;
+        renderTable();
+      };
+    }
+  }
   function bind() {
     loadStore();
+    wireToolbar();
     if (bound) {
       if (queried) loadFromFollow();
       else renderTable();
@@ -631,29 +668,10 @@
       if (!f) return;
       importFile(f).catch(function (e) { ask(e.message || "导入失败"); });
     };
-    if ($("s06i-btn-preview")) $("s06i-btn-preview").onclick = previewSelected;
-    if ($("s06i-btn-pdf")) $("s06i-btn-pdf").onclick = exportConfirmed;
-    $("s06i-btn-clear").onclick = function () {
-      ask("清空本页已填箱规和确认状态？跟单行会重新带出。", function () {
-        jobs = []; currentId = ""; persist();
-        loadFromFollow();
-        fillEditor(null);
-      });
-    };
     var allChk = $("s06i-check-all");
     if (allChk) allChk.onchange = function () {
       var on = this.checked;
       currentSlice().forEach(function (j) { j.checked = on; });
-      renderTable();
-    };
-    if ($("s06i-btn-batch")) $("s06i-btn-batch").onclick = function () {
-      currentSlice().forEach(function (j) { j.checked = true; });
-      renderTable();
-    };
-    if ($("s06i-btn-confirmed")) $("s06i-btn-confirmed").onclick = function () {
-      filterConfirmed = !filterConfirmed;
-      this.textContent = filterConfirmed ? "全部列" : "已确认列";
-      page = 1;
       renderTable();
     };
     document.querySelector("#s06i-table tbody").onclick = function (ev) {
