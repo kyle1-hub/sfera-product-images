@@ -8,7 +8,10 @@
   var storedFills = {};
   var page = 1;
   var pageSize = 100;
-  var PAGE_SIZES = [50, 100, 500, 10000];
+  var PAGE_SIZES = [50, 100, 200, 500];
+  var loadedSig = "";
+  var tplByPort = {};
+  var queried = false;
 
   function $(id) { return document.getElementById(id); }
   function esc(s) {
@@ -111,11 +114,21 @@
     return asCode(row[idx]);
   }
   function layoutText(job) {
-    if (!global.S06Mark) return "";
+    if (!job || !job.dims || !global.S06Mark) return "";
     var L = S06Mark.layoutOf(job);
     if (L === "2") return "一开二 20×13";
     if (L === "4") return "一开四 13.9×9.6";
-    return job.dims ? "尺寸格式不对" : "";
+    return "尺寸格式不对";
+  }
+  function tplForPort(port) {
+    if (Object.prototype.hasOwnProperty.call(tplByPort, port)) return tplByPort[port];
+    var code = "";
+    try {
+      var det = global.S06Mark ? S06Mark.detectTemplate(port) : null;
+      code = det ? det.code : "";
+    } catch (e) {}
+    tplByPort[port] = code;
+    return code;
   }
   function setStatus(msg, warn) {
     var el = $("s06i-status");
@@ -123,39 +136,39 @@
     el.textContent = msg || "";
     el.style.color = warn ? "#c05621" : "#047857";
   }
+  function fltVal(key) {
+    try {
+      if (typeof filters !== "undefined" && filters && filters[key] != null) return String(filters[key]).trim();
+    } catch (e) {}
+    return "";
+  }
+  function contains(val, q) {
+    if (!q) return true;
+    return String(val || "").toLowerCase().indexOf(q.toLowerCase()) >= 0;
+  }
   function visibleJobs() {
-    var port = ($("s06i-flt-port") && $("s06i-flt-port").value) || "";
-    var po = (($("s06i-flt-po") && $("s06i-flt-po").value) || "").toLowerCase();
-    var ho = (($("s06i-flt-ho") && $("s06i-flt-ho").value) || "").toLowerCase();
-    var date = ($("s06i-flt-date") && $("s06i-flt-date").value) || "";
+    if (!queried) return [];
+    var po = fltVal("po");
+    var ho = fltVal("ho");
+    var range = fltVal("range");
+    var port = fltVal("port");
+    var tpl = fltVal("tpl");
+    var from = fltVal("deliveryDateFrom");
+    var to = fltVal("deliveryDateTo");
     return jobs.filter(function (j) {
       if (filterConfirmed && !j.confirmed) return false;
-      if (date && String(j.shipDate || "") !== date) return false;
-      if (port && String(j.port || "") !== port) return false;
-      if (po && String(j.po || "").toLowerCase().indexOf(po) < 0) return false;
-      if (ho && String(j.ho || "").toLowerCase().indexOf(ho) < 0) return false;
+      if (!contains(j.po, po)) return false;
+      if (!contains(j.ho, ho)) return false;
+      if (!contains(j.range, range)) return false;
+      if (!contains(j.port, port)) return false;
+      if (!contains(j.tpl, tpl)) return false;
+      var d = String(j.shipDate || "").slice(0, 10);
+      if (from && (!d || d < from)) return false;
+      if (to && (!d || d > to)) return false;
       return true;
     });
   }
-  function fillFilters() {
-    function fill(id, vals) {
-      var el = $(id);
-      if (!el) return;
-      var keep = el.value;
-      var opts = '<option value="">全部</option>';
-      var seen = {};
-      vals.forEach(function (v) {
-        v = String(v || "").trim();
-        if (!v || seen[v]) return;
-        seen[v] = 1;
-        opts += '<option value="' + esc(v) + '">' + esc(v) + "</option>";
-      });
-      el.innerHTML = opts;
-      if (keep) el.value = keep;
-    }
-    fill("s06i-flt-port", jobs.map(function (j) { return j.port; }));
-    fill("s06i-flt-date", jobs.map(function (j) { return j.shipDate; }));
-  }
+  function fillFilters() {}
   function renderPager(total) {
     var el = $("s06i-pager");
     if (!el) return;
@@ -214,7 +227,7 @@
         + "<td>" + (j.confirmed ? "已确认" : "") + "</td>"
         + "</tr>";
     });
-    tb.innerHTML = html || "<tr><td colspan=\"13\" class=\"empty\">暂无跟单数据</td></tr>";
+    tb.innerHTML = html || "<tr><td colspan=\"13\" class=\"empty\">" + (queried ? "该日期范围内没有跟单数据" : "请先选择客户交货日期，再点确认") + "</td></tr>";
     renderPager(list.length);
     syncCheckAll(slice);
   }
@@ -281,20 +294,24 @@
     renderTable();
   }
   function recallHistory(newJobs) {
+    if (!newJobs.length || !hist.length) return;
+    var map = {};
+    for (var i = 0; i < hist.length; i++) {
+      var hk = String(hist[i].po || "") + "|" + String(hist[i].ho || "");
+      if (!map[hk]) map[hk] = hist[i];
+    }
+    var n = 0;
     newJobs.forEach(function (j) {
-      var last = null;
-      for (var i = 0; i < hist.length; i++) {
-        if (hist[i].ho === j.ho && hist[i].po === j.po) { last = hist[i]; break; }
-      }
+      if (j.dims) return;
+      var last = map[String(j.po || "") + "|" + String(j.ho || "")];
       if (!last) return;
       if (!j.dims && last.dims) j.dims = last.dims;
       if (!j.gw && last.gw) j.gw = last.gw;
       if (!j.qtyCtn && last.qtyCtn) j.qtyCtn = last.qtyCtn;
       if (!j.cartonTotal && last.cartonTotal) j.cartonTotal = last.cartonTotal;
-      j._recalled = true;
+      n++;
     });
-    var n = newJobs.filter(function (j) { return j._recalled; }).length;
-    if (n && global.ask) ask("有 " + n + " 条货号曾填写过，已带出上次箱规 / 毛重 / 每箱数量。请核对。");
+    if (n) setStatus("有 " + n + " 条曾填写过，已带出上次箱规。请核对。");
   }
   function pushHist(job, action) {
     hist.unshift({
@@ -332,17 +349,64 @@
   function followRows() {
     var sets = global.packingSets;
     if (!sets && typeof packingSets !== "undefined") sets = packingSets;
-    return (sets && sets.s06 && sets.s06.noticeRows) || [];
+    var rows = (sets && sets.s06 && sets.s06.noticeRows) || [];
+    if (rows.length) return rows;
+    var pack = (sets && sets.s06 && sets.s06.rows) || [];
+    var seen = {};
+    var out = [];
+    pack.forEach(function (r) {
+      var po = String(r.po || "").trim();
+      var ho = String(r.ho || "").trim();
+      var port = String(r.country || r.port || "").trim();
+      if (!po && !ho) return;
+      var key = po + "|" + ho + "|" + port;
+      if (seen[key]) return;
+      seen[key] = 1;
+      out.push({
+        po: po, ho: ho, port: port,
+        range: String(r.range || "").trim(),
+        qtyOrder: String(r.qtyOrder || r.totalPcs || "").trim(),
+        customer: String(r.customer || "").trim(),
+        deliveryDate: String(r.deliveryDate || "").slice(0, 10),
+        dims: "", gw: "", qtyCtn: "", cartonFrom: "", cartonTotal: "",
+        viewers: String(r.viewers || "").trim(),
+        supplier: String(r.supplier || r.viewers || "").trim()
+      });
+    });
+    return out;
   }
   function loadFromFollow() {
-    var rows = followRows();
-    if (!rows.length) {
-      if (!jobs.length) {
-        setStatus("没有跟单数据。请管理员先点「更新数据」拉取跟单列表。", true);
-        renderTable();
-      }
+    var from = fltVal("deliveryDateFrom");
+    var to = fltVal("deliveryDateTo");
+    if (!from || !to) {
+      queried = false;
+      jobs = [];
+      setStatus("请先选择客户交货日期（开始和结束），再点确认。", true);
+      renderTable();
       return;
     }
+    var rows = followRows();
+    if (!rows.length) {
+      queried = true;
+      jobs = [];
+      setStatus("没有跟单数据。请管理员先点「更新数据」拉取跟单列表。", true);
+      renderTable();
+      return;
+    }
+    rows = rows.filter(function (r) {
+      var d = String(r.deliveryDate || "").slice(0, 10);
+      if (!d) return false;
+      if (d < from || d > to) return false;
+      return true;
+    });
+    var sig = from + "|" + to + "|" + rows.length;
+    if (loadedSig === sig && jobs.length) {
+      queried = true;
+      renderTable();
+      return;
+    }
+    loadedSig = sig;
+    queried = true;
     var byKey = {};
     var extras = [];
     jobs.forEach(function (j) {
@@ -359,14 +423,14 @@
       if (!po && !ho) return;
       var key = po + "|" + ho + "|" + port;
       var old = byKey[key] || storedFills[key];
-      var det = global.S06Mark ? S06Mark.detectTemplate(port) : null;
       var job = {
         id: old ? old.id : uid(),
         po: po, ho: ho, port: port,
         range: String(r.range || "").trim(),
         customer: String(r.customer || "").trim(),
+        supplier: String(r.supplier || r.viewers || "").trim(),
         qtyOrder: String(r.qtyOrder || "").trim(),
-        tpl: (old && old.tpl) || (det ? det.code : ""),
+        tpl: (old && old.tpl) || tplForPort(port),
         dims: old ? String(old.dims || "") : String(r.dims || ""),
         gw: old ? String(old.gw || "") : String(r.gw || ""),
         qtyCtn: old ? String(old.qtyCtn || "") : String(r.qtyCtn || ""),
@@ -391,12 +455,10 @@
     });
     extras.forEach(function (j) { next.push(j); });
     jobs = next;
-    persist();
     if (newJobs.length && hist.length) recallHistory(newJobs);
-    fillFilters();
-    if (!currentId && jobs[0]) selectJob(jobs[0].id);
-    else renderTable();
-    setStatus("跟单 " + rows.length + " 条" + (added ? "，新增 " + added + " 条" : "") + "。尺寸/毛重/每箱/箱号跟单没有则为空。");
+    page = 1;
+    renderTable();
+    setStatus("客户交期 " + from + " 至 " + to + "，共 " + jobs.length + " 条。尺寸/毛重/每箱/箱号跟单没有则为空。");
   }
 
   async function importFile(file) {
@@ -550,22 +612,26 @@
   function bind() {
     loadStore();
     if (bound) {
-      loadFromFollow();
+      if (queried) loadFromFollow();
+      else renderTable();
       if (currentId) fillEditor(findJob(currentId));
       return;
     }
     bound = true;
     var file = $("s06i-file");
-    $("s06i-btn-import").onclick = function () { loadFromFollow(); };
-    if ($("s06i-btn-import-file")) $("s06i-btn-import-file").onclick = function () { file.click(); };
-    file.onchange = function () {
+    if ($("s06i-btn-import")) $("s06i-btn-import").onclick = function () {
+      if (typeof runQuery === "function") runQuery();
+      else loadFromFollow();
+    };
+    if ($("s06i-btn-import-file") && file) $("s06i-btn-import-file").onclick = function () { file.click(); };
+    if (file) file.onchange = function () {
       var f = file.files && file.files[0];
       file.value = "";
       if (!f) return;
       importFile(f).catch(function (e) { ask(e.message || "导入失败"); });
     };
-    $("s06i-btn-preview").onclick = previewSelected;
-    $("s06i-btn-pdf").onclick = exportConfirmed;
+    if ($("s06i-btn-preview")) $("s06i-btn-preview").onclick = previewSelected;
+    if ($("s06i-btn-pdf")) $("s06i-btn-pdf").onclick = exportConfirmed;
     $("s06i-btn-clear").onclick = function () {
       ask("清空本页已填箱规和确认状态？跟单行会重新带出。", function () {
         jobs = []; currentId = ""; persist();
@@ -579,28 +645,16 @@
       currentSlice().forEach(function (j) { j.checked = on; });
       renderTable();
     };
-    $("s06i-btn-batch").onclick = function () {
+    if ($("s06i-btn-batch")) $("s06i-btn-batch").onclick = function () {
       currentSlice().forEach(function (j) { j.checked = true; });
       renderTable();
     };
-    $("s06i-btn-confirmed").onclick = function () {
+    if ($("s06i-btn-confirmed")) $("s06i-btn-confirmed").onclick = function () {
       filterConfirmed = !filterConfirmed;
       this.textContent = filterConfirmed ? "全部列" : "已确认列";
-      renderTable();
-    };
-    $("s06i-btn-flt-clear").onclick = function () {
-      ["s06i-flt-date", "s06i-flt-port", "s06i-flt-po", "s06i-flt-ho"].forEach(function (id) {
-        if ($(id)) $(id).value = "";
-      });
-      filterConfirmed = false;
-      $("s06i-btn-confirmed").textContent = "已确认列";
       page = 1;
       renderTable();
     };
-    ["s06i-flt-date", "s06i-flt-port", "s06i-flt-po", "s06i-flt-ho"].forEach(function (id) {
-      var el = $(id);
-      if (el) el.oninput = el.onchange = function () { page = 1; renderTable(); };
-    });
     document.querySelector("#s06i-table tbody").onclick = function (ev) {
       var tr = ev.target.closest ? ev.target.closest("tr") : null;
       if (!tr || !tr.getAttribute("data-id")) return;
@@ -618,13 +672,30 @@
       if (!el) return;
       el.onchange = el.onblur = function () { readEditor(); renderTable(); };
     });
-    $("s06i-btn-submit").onclick = submitPreview;
-    loadFromFollow();
-    if (currentId) fillEditor(findJob(currentId));
+    if ($("s06i-btn-submit")) $("s06i-btn-submit").onclick = submitPreview;
+    queried = false;
+    jobs = [];
+    loadedSig = "";
+    currentId = "";
+    fillEditor(null);
+    renderTable();
+    setStatus("请先选择客户交货日期，再点确认。");
   }
 
   global.S06NoticeImport = {
     bind: bind,
-    reload: function () { loadStore(); loadFromFollow(); }
+    query: function () { loadFromFollow(); },
+    reset: function () {
+      queried = false;
+      jobs = [];
+      loadedSig = "";
+      currentId = "";
+      filterConfirmed = false;
+      fillEditor(null);
+      renderTable();
+      setStatus("请先选择客户交货日期，再点确认。");
+    },
+    reload: function () { if (queried) loadFromFollow(); else renderTable(); },
+    jobs: function () { return jobs; }
   };
 })(window);

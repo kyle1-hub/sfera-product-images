@@ -10,9 +10,9 @@
 <script>
 /*OFFICIAL_BOUNCE*/if (location.hostname === "127.0.0.1" || location.hostname === "localhost") { location.replace("https://kyle1-hub.github.io/sfera-product-images/"); }
 </script>
-<link rel="stylesheet" href="srm.css?v=20261127d" />
-<link rel="stylesheet" href="s06-mark.css?v=20261127d" />
-<link rel="stylesheet" href="s06-import.css?v=20261127d" />
+<link rel="stylesheet" href="srm.css?v=20261130d" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130d" />
+<link rel="stylesheet" href="s06-import.css?v=20261130d" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -82,18 +82,10 @@
           <input type="file" id="s06i-file" accept=".xlsx,.xlsm,.xls" hidden>
           <button class="btn btn-blue" type="button" id="s06i-btn-preview">预览所选箱唛</button>
           <button class="btn btn-blue" type="button" id="s06i-btn-pdf">导出已确认订单箱唛*PDF格式</button>
-          <button class="btn btn-plain" type="button" id="s06i-btn-clear">清空清单</button>
-          <span class="s06i-hint" id="s06i-status"></span>
-        </div>
-        <div class="s06i-filters">
-          <span>筛选</span>
-          <label>出货日期 <select id="s06i-flt-date"><option value="">全部</option></select></label>
-          <label>目的港 <select id="s06i-flt-port"><option value="">全部</option></select></label>
-          <label>PO <input id="s06i-flt-po" placeholder="PO"></label>
-          <label>HO <input id="s06i-flt-ho" placeholder="HO"></label>
           <button class="btn" type="button" id="s06i-btn-batch">批量确认</button>
           <button class="btn" type="button" id="s06i-btn-confirmed">已确认列</button>
-          <button class="btn btn-plain" type="button" id="s06i-btn-flt-clear">清除筛选</button>
+          <button class="btn btn-plain" type="button" id="s06i-btn-clear">清空清单</button>
+          <span class="s06i-hint" id="s06i-status"></span>
         </div>
         <div class="s06i-work">
           <div class="s06i-list table-wrap">
@@ -107,7 +99,7 @@
             </table>
           </div>
           <div class="s06i-editor">
-            <div class="s06i-hint" id="s06i-empty">点左边一行，填写尺寸 / 毛重 / 每箱数量 / 箱号。</div>
+            <div class="s06i-hint" id="s06i-empty">先选客户交货日期并点确认，再点左边一行填写工厂字段。</div>
             <div id="s06i-editor-form" style="display:none">
               <div class="s06i-block"><h4>1. 出货通知单自动带出</h4><div class="bd">
                 <div class="s06i-row2">
@@ -221,10 +213,10 @@
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261127d"></script>
-<script src="grid.js?v=20261127d"></script>
-<script src="s06-mark.js?v=20261127d"></script>
-<script src="s06-import.js?v=20261127d"></script>
+<script src="crypto-lib.js?v=20261130d"></script>
+<script src="grid.js?v=20261130d"></script>
+<script src="s06-mark.js?v=20261130d"></script>
+<script src="s06-import.js?v=20261130d"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -235,6 +227,30 @@ let packingSets = {
 };
 window.packingSets = packingSets;
 function emptyPackSet() { return { columns: [], rows: [], fetchedAt: "", history: [], noticeRows: [] }; }
+function noticeFromPacking(rows) {
+  const seen = {};
+  const out = [];
+  (rows || []).forEach(r => {
+    const po = String(r.po || "").trim();
+    const ho = String(r.ho || "").trim();
+    const port = String(r.country || r.port || "").trim();
+    if (!po && !ho) return;
+    const key = po + "|" + ho + "|" + port;
+    if (seen[key]) return;
+    seen[key] = 1;
+    out.push({
+      po, ho, port,
+      range: String(r.range || "").trim(),
+      qtyOrder: String(r.qtyOrder || r.totalPcs || "").trim(),
+      customer: String(r.customer || "").trim(),
+      deliveryDate: String(r.deliveryDate || "").slice(0, 10),
+      dims: "", gw: "", qtyCtn: "", cartonFrom: "", cartonTotal: "",
+      viewers: String(r.viewers || "").trim(),
+      supplier: String(r.supplier || "").trim()
+    });
+  });
+  return out;
+}
 function applyPackPayload(payload) {
   const sets = payload && payload.packingSets;
   if (sets && (sets.a71 || sets.s06)) {
@@ -260,8 +276,12 @@ function applyPackPayload(payload) {
     if (!allow.includes(packKind)) packKind = allow[0] || "a71";
   }
   packing = packingSets[packKind] || packingSets.a71;
-  if (packingSets.s06 && payload.packingSets && payload.packingSets.s06) {
-    packingSets.s06.noticeRows = payload.packingSets.s06.noticeRows || [];
+  if (packingSets.s06) {
+    const fromPayload = payload && payload.packingSets && payload.packingSets.s06 && payload.packingSets.s06.noticeRows;
+    packingSets.s06.noticeRows = Array.isArray(fromPayload) ? fromPayload.slice() : (packingSets.s06.noticeRows || []);
+    if (!packingSets.s06.noticeRows.length) {
+      packingSets.s06.noticeRows = noticeFromPacking(packingSets.s06.rows || []);
+    }
   }
   window.packingSets = packingSets;
 }
@@ -383,17 +403,50 @@ let modalIndex = -1;
 let filters = {};
 let page = 1;
 let pageSize = 100;
-const PAGE_SIZES = [50, 100, 500, 10000];
+const PAGE_SIZES = [50, 100, 200, 500];
 function valOf(row, key) {
-  if (key === "layoutResult" && packKind === "s06") {
-    if (window.S06Mark && typeof S06Mark.layoutInfoFromRow === "function") {
-      return S06Mark.layoutInfoFromRow(row).text || "";
+  if (packKind === "s06" && view === "pack") {
+    if (key === "tpl") {
+      if (window.S06Mark && typeof S06Mark.layoutInfoFromRow === "function") {
+        return S06Mark.layoutInfoFromRow(row).tpl || "";
+      }
+      return "";
     }
-    return "";
+    if (key === "layoutResult") {
+      if (window.S06Mark && typeof S06Mark.layoutInfoFromRow === "function") {
+        const info = S06Mark.layoutInfoFromRow(row);
+        if (info.layout === "2") return "一开二 20×13";
+        if (info.layout === "4") return "一开四 13.9×9.6";
+        return row.cartonSize ? "尺寸格式不对" : "";
+      }
+      return "";
+    }
+    if (key === "cartonNo") {
+      const total = String(row.qtp || row.cartonTotal || "").trim();
+      if (total) return "1 OF " + total;
+      return String(row.packnum || "").trim();
+    }
+    if (key === "country") return String(row.country || row.port || "");
   }
   return row[key] == null ? "" : String(row[key]);
 }
 function packCols() {
+  if (packKind === "s06") {
+    return [
+      { key: "tpl", label: "模板" },
+      { key: "country", label: "目的港" },
+      { key: "deliveryDate", label: "客户交货日期" },
+      { key: "po", label: "PO" },
+      { key: "ho", label: "HO" },
+      { key: "range", label: "RANGE" },
+      { key: "qtyOrder", label: "签约数" },
+      { key: "cartonSize", label: "尺寸" },
+      { key: "gross", label: "毛重" },
+      { key: "perCarton", label: "每箱数量" },
+      { key: "cartonNo", label: "箱号" },
+      { key: "layoutResult", label: "排版" },
+    ];
+  }
   let cols = (packing.columns || []).filter(c => c.key !== "viewers" && c.label !== "可见用户" && c.key !== "shipHis" && c.label !== "发货单号记录" && c.key !== "supplierName" && c.label !== "供应商名称" && c.key !== "gicode" && c.label !== "装箱单明细内码");
   if (!cols.some(c => c.key === "deliveryDate")) {
     const ci = cols.findIndex(c => c.key === "customer" || c.label === "客户");
@@ -401,22 +454,20 @@ function packCols() {
     if (ci >= 0) cols.splice(ci + 1, 0, col);
     else cols.push(col);
   }
-  if (packKind === "s06") {
-    cols = cols.filter(c => c.key !== "invoice" && c.label !== "发票号");
-    if (!cols.some(c => c.key === "layoutResult")) {
-      const idx = cols.findIndex(c => c.key === "cartonSize" || c.label === "Carton size (cm) (LxWxH)");
-      const col = { key: "layoutResult", label: "排版判定" };
-      if (idx >= 0) cols.splice(idx + 1, 0, col);
-      else cols.push(col);
-    }
-  }
   return cols;
 }
 function scopedPackRows() {
   if (currentUser.isAdmin) return packing.rows || [];
   return (packing.rows || []).filter(r => rowVisibleTo(r, currentUser.username, packing.columns));
 }
-const DROPDOWN_LABELS = ["类型", "客户", "国家", "供应商", "业务员", "跟单员", "数量类型", "装箱类型", "品牌", "Range", "排版判定", "动作", "变更字段"];
+const DROPDOWN_LABELS = ["类型", "客户", "国家", "供应商", "业务员", "跟单员", "数量类型", "装箱类型", "品牌", "Range", "RANGE", "排版判定", "动作", "变更字段", "目的港", "模板"];
+const NOTICE_FILTER_COLS = [
+  { key: "tpl", label: "模板" },
+  { key: "port", label: "目的港" },
+  { key: "po", label: "PO" },
+  { key: "ho", label: "HO" },
+  { key: "range", label: "RANGE" },
+];
 let packSelected = new Set();
 let s06Confirmed = new Set();
 function scopedHistoryRows() {
@@ -437,16 +488,18 @@ function scopedHistoryRows() {
 function sourceRowsForFilters() {
   if (view === "users") return users.users || [];
   if (view === "history") return scopedHistoryRows();
+  if (view === "s06import") return (window.S06NoticeImport && S06NoticeImport.jobs && S06NoticeImport.jobs()) || [];
   return scopedPackRows();
 }
 function distinctOptions(col) {
   const key = col.key === "u_name" ? "name" : col.key;
   const set = new Set();
   sourceRowsForFilters().forEach(r => {
-    const v = String(r[key] == null ? "" : r[key]).trim();
+    const v = String(valOf(r, key) || "").trim();
     if (v) set.add(v);
   });
-  return [...set].sort((a, b) => a.localeCompare(b, "zh"));
+  const arr = [...set].sort((a, b) => a.localeCompare(b, "zh"));
+  return arr.length > 80 ? arr.slice(0, 80) : arr;
 }
 function isDropdownCol(col) {
   return DROPDOWN_LABELS.includes(col.label);
@@ -505,7 +558,7 @@ function filteredRows() {
   return filteredPackList();
 }
 function deliveryDateRangeControl() {
-  if (view !== "pack") return "";
+  if (view !== "pack" && view !== "s06import") return "";
   return `<div class="item item-dates"><label>客户交货日期</label>
     <input type="date" data-key="deliveryDateFrom" value="${esc(filters.deliveryDateFrom || "")}" />
     <span class="date-sep">至</span>
@@ -517,9 +570,11 @@ function filterCols() {
     const allow = ["类型", "发票号", "PO", "HO", "供应商", "动作", "变更字段"];
     return HISTORY_COLS.filter(c => allow.includes(c.label));
   }
-  const allow = packKind === "s06"
-    ? ["装箱号", "客户", "PO", "HO", "Range", "订单数量", "数量类型", "装箱类型", "品牌", "供应商", "国家", "排版判定"]
-    : ["发票号", "装箱号", "客户", "PO", "HO", "Range", "数量类型", "装箱类型", "品牌", "供应商", "国家"];
+  if (view === "s06import") return NOTICE_FILTER_COLS.slice();
+  if (packKind === "s06") {
+    return packCols().filter(c => ["模板", "目的港", "PO", "HO", "RANGE", "排版"].includes(c.label));
+  }
+  const allow = ["发票号", "装箱号", "客户", "PO", "HO", "Range", "数量类型", "装箱类型", "品牌", "供应商", "国家"];
   return packCols().filter(c => allow.includes(c.label) && c.key !== "deliveryDate");
 }
 function filteredUsers() {
@@ -593,11 +648,13 @@ function renderFilters() {
   if (view === "users") {
     el.innerHTML = filterControl({ key: "u_name", label: "供应商" }) +
       `<div class="item"><label>用户名</label><input data-key="u_username" placeholder="请输入" value="${esc(filters.u_username || "")}" /></div>`;
+  } else if (view === "s06import") {
+    el.innerHTML = deliveryDateRangeControl() + filterCols().map(col => filterControl(col)).join("");
   } else {
     el.innerHTML = filterCols().map(col => filterControl(col)).join("") + deliveryDateRangeControl();
   }
   act.innerHTML = `
-    <button type="button" class="btn" id="btnQuery">查询</button>
+    <button type="button" class="btn" id="btnQuery">${view === "s06import" ? "确认" : "查询"}</button>
     <button type="button" class="btn btn-plain" id="btnReset">重置</button>
     <button type="button" class="btn btn-plain" id="btnReload2">刷新</button>
   `;
@@ -609,6 +666,7 @@ function renderFilters() {
   document.getElementById("btnReset").onclick = () => {
     filters = {};
     page = 1;
+    if (view === "s06import" && window.S06NoticeImport) S06NoticeImport.reset();
     renderFilters();
     refreshCurrentView();
   };
@@ -619,9 +677,23 @@ function renderFilters() {
 }
 function runQuery() {
   document.querySelectorAll("#filters input, #filters select").forEach(inp => {
-    filters[inp.dataset.key] = inp.value;
+    if (inp.dataset.key) filters[inp.dataset.key] = inp.value;
   });
   page = 1;
+  if (view === "s06import") {
+    const from = String(filters.deliveryDateFrom || "").trim();
+    const to = String(filters.deliveryDateTo || "").trim();
+    if (!from || !to) {
+      ask("请先选择客户交货日期（开始和结束），再点确认。");
+      return;
+    }
+    if (from > to) {
+      ask("客户交货日期的开始不能晚于结束。");
+      return;
+    }
+    if (window.S06NoticeImport) S06NoticeImport.query();
+    return;
+  }
   refreshCurrentView();
 }
 function fillPager(elId, total) {
@@ -1461,7 +1533,9 @@ function bindTableContext(sel, cols) {
 function redrawCurrentView() {
   if (view === "users") renderUsers();
   else if (view === "history") renderHistory();
-  else renderPack();
+  else if (view === "s06import") {
+    if (window.S06NoticeImport) S06NoticeImport.reload();
+  } else renderPack();
 }
 function refreshCurrentView() {
   page = 1;
@@ -1637,9 +1711,9 @@ function setView(name) {
   document.getElementById("panelPack").style.display = name === "pack" ? "block" : "none";
   document.getElementById("panelHistory").style.display = name === "history" ? "block" : "none";
   const imp = document.getElementById("panelS06Import");
-  if (imp) imp.style.display = name === "s06import" ? "flex" : "none";
+  if (imp) imp.style.display = name === "s06import" ? "block" : "none";
   const filterCard = document.getElementById("filters") && document.getElementById("filters").closest(".card");
-  if (filterCard) filterCard.style.display = name === "s06import" ? "none" : "";
+  if (filterCard) filterCard.style.display = "";
   const content = document.querySelector(".content");
   if (content) content.classList.remove("pack-work");
   const packLabel = PACK_KINDS[packKind] || "装箱明细";
@@ -1662,6 +1736,9 @@ function renderToolbar() {
     bar.innerHTML = `<button class="btn btn-blue" id="addUser">新增账号</button>`;
   } else if (view === "history") {
     bar.innerHTML = "";
+  } else if (view === "s06import") {
+    bar.innerHTML = (currentUser.isAdmin ? `<button class="btn" id="btnUpdatePack">更新数据</button>` : "") +
+      (currentUser.isAdmin && IS_TEST ? `<button class="btn btn-plain" id="btnPublishOfficial">发布正式版</button>` : "");
   } else {
     const updateBtn = currentUser.isAdmin
       ? `<button class="btn" id="btnUpdatePack">更新数据</button>`

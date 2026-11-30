@@ -7,7 +7,7 @@
   padding: 7px 12px !important;
   font-size: 12px;
 }
-#panelS06Import { display: none; flex-direction: column; min-height: 0; }
+#panelS06Import { display: none; }
 #panelS06Import .pager { flex-shrink: 0; }
 #panelS06Import .s06i-toolbar {
   display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
