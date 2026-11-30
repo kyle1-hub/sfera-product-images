@@ -375,6 +375,19 @@
     });
     return out;
   }
+  function packHint(po, ho, port) {
+    var pack = (global.packingSets && packingSets.s06 && packingSets.s06.rows) || [];
+    var hit = null;
+    for (var i = 0; i < pack.length; i++) {
+      var r = pack[i];
+      if (String(r.po || "").trim() !== po || String(r.ho || "").trim() !== ho) continue;
+      var p = String(r.country || r.port || "").trim();
+      if (port && p && p !== port) continue;
+      hit = r;
+      if (!port || p === port) break;
+    }
+    return hit;
+  }
   function loadFromFollow() {
     var from = fltVal("deliveryDateFrom");
     var to = fltVal("deliveryDateTo");
@@ -423,6 +436,8 @@
       if (!po && !ho) return;
       var key = po + "|" + ho + "|" + port;
       var old = byKey[key] || storedFills[key];
+      var pack = packHint(po, ho, port);
+      var packTotal = pack ? String(pack.cartonTotal || pack.qtp || "").trim() : "";
       var job = {
         id: old ? old.id : uid(),
         po: po, ho: ho, port: port,
@@ -434,8 +449,8 @@
         dims: old ? String(old.dims || "") : String(r.dims || ""),
         gw: old ? String(old.gw || "") : String(r.gw || ""),
         qtyCtn: old ? String(old.qtyCtn || "") : String(r.qtyCtn || ""),
-        cartonFrom: old ? String(old.cartonFrom || "") : String(r.cartonFrom || ""),
-        cartonTotal: old ? String(old.cartonTotal || "") : String(r.cartonTotal || ""),
+        cartonFrom: old ? String(old.cartonFrom || "") : String(r.cartonFrom || (packTotal ? "1" : "")),
+        cartonTotal: old ? String(old.cartonTotal || "") : String(r.cartonTotal || packTotal || ""),
         layout: old ? (old.layout || "auto") : "auto",
         checked: byKey[key] ? !!byKey[key].checked : false,
         confirmed: old ? !!old.confirmed : false,

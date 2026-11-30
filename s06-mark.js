@@ -250,39 +250,34 @@
     var s = String(row.cartonSize || "").trim().replace(/[xX×／/]/g, "*");
     return s;
   }
-  function rowToJob(row, from, to, total, isTail) {
+  function rowToJob(row) {
     var det = detectTemplate(row.country || row.port || "");
-    var dims = rowDims(row);
+    var kind = String(row.packType || "");
+    var isTail = !!row.isTail || kind.indexOf("尾箱") >= 0;
+    var isFull = !!row.isFullSplit || kind.indexOf("满箱") >= 0;
     return {
       id: String(row.gicode || row.id || "").trim(),
       po: String(row.po || "").trim(),
       ho: String(row.ho || "").trim(),
       range: String(row.range || "").trim(),
       qtyOrder: String(row.qtyOrder || row.salqtc || "").trim(),
-      tpl: row.s06Tpl || (det ? det.code : ""),
-      dims: dims,
-      gw: String(row.gross || "").trim(),
-      qtyCtn: String(row.perCarton || "").trim(),
-      cartonFrom: String(row.cartonFrom || from),
-      cartonTo: String(row.cartonTo || to),
-      cartonTotal: String(row.cartonTotal || total),
-      layout: row.s06Layout || "auto",
-      isTail: !!isTail,
-      isFullSplit: !isTail && Number(from) !== Number(to),
-      country: String(row.country || "").trim()
+      tpl: row.s06Tpl || row.tpl || (det ? det.code : ""),
+      dims: rowDims(row) || String(row.dims || "").trim(),
+      gw: String(row.gross || row.gw || "").trim(),
+      qtyCtn: String(row.perCarton || row.qtyCtn || "").trim(),
+      cartonFrom: String(row.cartonFrom || (row.cartonTotal || row.qtp ? "1" : "")).trim(),
+      cartonTo: String(row.cartonTo || "").trim(),
+      cartonTotal: String(row.cartonTotal || row.qtp || "").trim(),
+      layout: row.s06Layout || row.layout || "auto",
+      isTail: isTail,
+      isFullSplit: isFull && !isTail,
+      country: String(row.country || row.port || "").trim()
     };
   }
   function packingToJobs(rows) {
     return (rows || []).filter(function (r) {
       return String(r.packType || "").indexOf("拆行") < 0;
-    }).map(function (r) {
-      var total = intOf(r.cartonTotal || r.qtp, 1);
-      var from = intOf(r.cartonFrom, 1);
-      var to = intOf(r.cartonTo, 0);
-      if (!to) to = total;
-      var isTail = String(r.packType || "").indexOf("尾箱") >= 0 || !!r.isTail;
-      return rowToJob(r, from, to, total, isTail);
-    });
+    }).map(rowToJob);
   }
   function factoryNameOf(rows) {
     var r = (rows || []).find(function (x) { return String(x.supplierName || "").trim(); });

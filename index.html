@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261130v" />
-<link rel="stylesheet" href="s06-mark.css?v=20261130v" />
-<link rel="stylesheet" href="s06-import.css?v=20261130v" />
+<link rel="stylesheet" href="srm.css?v=20261130ad" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130ad" />
+<link rel="stylesheet" href="s06-import.css?v=20261130ad" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261130v"></script>
-<script src="grid.js?v=20261130v"></script>
-<script src="s06-mark.js?v=20261130v"></script>
-<script src="s06-import.js?v=20261130v"></script>
+<script src="crypto-lib.js?v=20261130ad"></script>
+<script src="grid.js?v=20261130ad"></script>
+<script src="s06-mark.js?v=20261130ad"></script>
+<script src="s06-import.js?v=20261130ad"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -484,11 +484,11 @@ function valOf(row, key) {
       return "";
     }
     if (key === "cartonNo") {
-      const from = String(row.cartonFrom || "").trim();
       const total = String(row.cartonTotal || row.qtp || "").trim();
+      const from = String(row.cartonFrom || (total ? "1" : "")).trim();
       if (from && total) return from + " OF " + total;
       if (total) return "1 OF " + total;
-      return String(row.packnum || "").trim();
+      return "";
     }
     if (key === "country") return String(row.country || row.port || "");
     if (key === "s06Ok") {
@@ -691,8 +691,8 @@ function isS06PackReady(row) {
   const dims = String(row.cartonSize || [row.packlong, row.packwidth, row.packhigh].filter(Boolean).join("*") || "").trim();
   const gw = String(row.gross || "").trim();
   const qty = String(row.perCarton || "").trim();
-  const from = String(row.cartonFrom || "1").trim();
   const total = String(row.cartonTotal || row.qtp || "").trim();
+  const from = String(row.cartonFrom || (total ? "1" : "")).trim();
   const tpl = String(row.s06Tpl || valOf(row, "tpl") || "").trim();
   return !!(dims && gw && qty && from && total && tpl);
 }
@@ -1051,7 +1051,6 @@ function fillS06PackEditor(row) {
   if (empty) empty.style.display = "none";
   if (form) form.style.display = "";
   const dims = String(row.cartonSize || "").trim() || [row.packlong, row.packwidth, row.packhigh].filter(Boolean).join("*");
-  const total = String(row.cartonTotal || row.qtp || "").trim();
   s06p("s06p-f-po").value = row.po || "";
   s06p("s06p-f-ho").value = row.ho || "";
   s06p("s06p-f-range").value = row.range || "";
@@ -1061,8 +1060,8 @@ function fillS06PackEditor(row) {
   s06p("s06p-f-dims").value = dims;
   s06p("s06p-f-gw").value = row.gross || "";
   s06p("s06p-f-qty").value = row.perCarton || "";
-  s06p("s06p-f-from").value = row.cartonFrom || "1";
-  s06p("s06p-f-total").value = total;
+  s06p("s06p-f-from").value = row.cartonFrom || (row.qtp || row.cartonTotal ? "1" : "");
+  s06p("s06p-f-total").value = row.cartonTotal || row.qtp || "";
   s06p("s06p-f-layout").value = row.s06Layout || "auto";
   s06p("s06p-f-layout-result").value = s06PackLayoutText(row);
   const st = s06p("s06p-submit-status");
