@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261130s" />
-<link rel="stylesheet" href="s06-mark.css?v=20261130s" />
-<link rel="stylesheet" href="s06-import.css?v=20261130s" />
+<link rel="stylesheet" href="srm.css?v=20261130v" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130v" />
+<link rel="stylesheet" href="s06-import.css?v=20261130v" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261130s"></script>
-<script src="grid.js?v=20261130s"></script>
-<script src="s06-mark.js?v=20261130s"></script>
-<script src="s06-import.js?v=20261130s"></script>
+<script src="crypto-lib.js?v=20261130v"></script>
+<script src="grid.js?v=20261130v"></script>
+<script src="s06-mark.js?v=20261130v"></script>
+<script src="s06-import.js?v=20261130v"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -491,6 +491,10 @@ function valOf(row, key) {
       return String(row.packnum || "").trim();
     }
     if (key === "country") return String(row.country || row.port || "");
+    if (key === "s06Ok") {
+      const id = String(row.gicode || row.id || "").trim();
+      return id && s06Confirmed.has(id) ? "已确认" : "";
+    }
   }
   return row[key] == null ? "" : String(row[key]);
 }
@@ -509,6 +513,7 @@ function packCols() {
       { key: "perCarton", label: "每箱数量" },
       { key: "cartonNo", label: "箱号" },
       { key: "layoutResult", label: "排版" },
+      { key: "s06Ok", label: "确认" },
     ];
   }
   let cols = (packing.columns || []).filter(c => c.key !== "viewers" && c.label !== "可见用户" && c.key !== "shipHis" && c.label !== "发货单号记录" && c.key !== "supplierName" && c.label !== "供应商名称" && c.key !== "gicode" && c.label !== "装箱单明细内码");
@@ -537,6 +542,7 @@ let s06PackQueried = false;
 let s06PackEditKey = "";
 let s06PackEditorBound = false;
 let s06Confirmed = new Set();
+let s06PackFilterConfirmed = false;
 const UI_KEY = "invoice.ui";
 let viewStates = {
   a71: { filters: {}, page: 1, selected: [] },
@@ -668,14 +674,45 @@ function matchFilters(row, cols) {
 function filteredPackList() {
   if (packKind === "s06" && !s06PackQueried) return [];
   return scopedPackRows().filter(row => {
-    if (!matchFilters(row, packCols().filter(c => c.key !== "deliveryDate"))) return false;
+    if (!matchFilters(row, packCols().filter(c => c.key !== "deliveryDate" && c.key !== "s06Ok"))) return false;
     const d = String(row.deliveryDate || "").slice(0, 10);
     const from = (filters.deliveryDateFrom || "").trim();
     const to = (filters.deliveryDateTo || "").trim();
     if (from && (!d || d < from)) return false;
     if (to && (!d || d > to)) return false;
+    if (packKind === "s06" && s06PackFilterConfirmed) {
+      const id = String(row.gicode || row.id || "").trim();
+      if (!id || !s06Confirmed.has(id)) return false;
+    }
     return true;
   });
+}
+function isS06PackReady(row) {
+  const dims = String(row.cartonSize || [row.packlong, row.packwidth, row.packhigh].filter(Boolean).join("*") || "").trim();
+  const gw = String(row.gross || "").trim();
+  const qty = String(row.perCarton || "").trim();
+  const from = String(row.cartonFrom || "1").trim();
+  const total = String(row.cartonTotal || row.qtp || "").trim();
+  const tpl = String(row.s06Tpl || valOf(row, "tpl") || "").trim();
+  return !!(dims && gw && qty && from && total && tpl);
+}
+function batchConfirmS06Pack() {
+  const vis = filteredPackList();
+  const ready = vis.filter(isS06PackReady);
+  if (!ready.length) {
+    ask("当前列表里没有填完尺寸/毛重/每箱/箱号/模板的行，无法确认。");
+    return;
+  }
+  let n = 0;
+  ready.forEach(r => {
+    const id = String(r.gicode || r.id || "").trim();
+    if (id && !s06Confirmed.has(id)) {
+      s06Confirmed.add(id);
+      n++;
+    }
+  });
+  renderPack();
+  ask(n ? ("已批量确认 " + n + " 条，可导出箱唛 PDF。") : "当前可确认的行都已确认过。");
 }
 function filteredHistory() {
   return scopedHistoryRows().filter(row => matchFilters(row, HISTORY_COLS));
@@ -1432,12 +1469,18 @@ async function exportS06Marks() {
     return;
   }
   if (!picked.length) { ask("请先勾选要导出的装箱明细"); return; }
-  const notOk = picked.filter(r => {
+  picked.forEach(r => {
+    if (!isS06PackReady(r)) return;
     const id = String(r.gicode || r.id || "").trim();
-    return !id || !s06Confirmed.has(id);
+    if (id) s06Confirmed.add(id);
   });
-  if (notOk.length) {
-    ask("请先点「复核预览箱唛」并确认OK。未复核 " + notOk.length + " 行");
+  const ready = picked.filter(r => {
+    const id = String(r.gicode || r.id || "").trim();
+    return id && s06Confirmed.has(id);
+  });
+  const skip = picked.length - ready.length;
+  if (!ready.length) {
+    ask("勾选的行还没填完尺寸/毛重/每箱/箱号/模板，无法导出。");
     return;
   }
   if (!window.S06Mark || typeof S06Mark.exportPdf !== "function") {
@@ -1447,8 +1490,9 @@ async function exportS06Marks() {
   const btn = document.getElementById("btnExportS06Mark");
   if (btn) { btn.disabled = true; btn.textContent = "导出中…"; }
   try {
-    const info = await S06Mark.exportPdf(picked);
-    show("已导出 " + info.pages + " 页箱唛 PDF：" + info.name);
+    const info = await S06Mark.exportPdf(ready);
+    renderPack();
+    show("已导出 " + info.pages + " 页箱唛 PDF：" + info.name + "（" + ready.length + " 条" + (skip ? "，未填完 " + skip + " 条不导出" : "") + "）");
   } catch (e) {
     ask((e && e.message) ? e.message : "导出箱唛失败");
   } finally {
@@ -1462,7 +1506,7 @@ function pickedOfficialRows() {
   list.forEach((row, i) => {
     if (!packSelected.has(rowKey(row, i + 1))) return;
     const n = i + 1;
-    if (!isOfficialQty(row)) bad.push("第" + n + "行【数量类型】为“" + (row.qtyType || "空") + "”，不允许导出");
+    if (packKind !== "s06" && !isOfficialQty(row)) bad.push("第" + n + "行【数量类型】为“" + (row.qtyType || "空") + "”，不允许导出");
     else picked.push(row);
   });
   return { picked, bad };
@@ -2054,7 +2098,9 @@ function renderToolbar() {
       `<button class="btn btn-blue" id="btnExportPdf">导出PDF标签</button>`;
     const s06Export = packKind === "s06"
       ? `<button class="btn btn-blue" id="btnReviewS06Mark">复核预览箱唛</button>` +
-        `<button class="btn btn-blue" id="btnExportS06Mark">导出箱唛PDF</button>`
+        `<button class="btn btn-blue" id="btnExportS06Mark">导出箱唛PDF</button>` +
+        `<button class="btn" id="btnS06Batch">批量确认</button>` +
+        `<button class="btn" id="btnS06Confirmed">${s06PackFilterConfirmed ? "全部列" : "已确认列"}</button>`
       : "";
     bar.innerHTML = a71Export + s06Export + updateBtn + officialBtn +
       `<span class="sel-count" id="packSelCount"></span>` +
@@ -2067,6 +2113,15 @@ function renderToolbar() {
     if (s06Btn) s06Btn.onclick = exportS06Marks;
     const s06Rev = document.getElementById("btnReviewS06Mark");
     if (s06Rev) s06Rev.onclick = reviewS06Marks;
+    const s06Batch = document.getElementById("btnS06Batch");
+    if (s06Batch) s06Batch.onclick = batchConfirmS06Pack;
+    const s06OkCol = document.getElementById("btnS06Confirmed");
+    if (s06OkCol) s06OkCol.onclick = () => {
+      s06PackFilterConfirmed = !s06PackFilterConfirmed;
+      page = 1;
+      renderToolbar();
+      renderPack();
+    };
     const clr = document.getElementById("btnClearSel");
     if (clr) clr.onclick = () => { packSelected = new Set(); renderPack(); };
     updatePackSelCount();

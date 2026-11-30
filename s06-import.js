@@ -599,12 +599,23 @@
     });
   }
   function exportConfirmed() {
-    var list = jobs.filter(function (j) { return j.confirmed; });
-    if (!list.length) { ask("还没有已确认的订单。请先提交预览并确认 OK。"); return; }
+    var selected = checkedJobs();
+    selected.forEach(function (j) {
+      if (j.dims && j.gw && j.qtyCtn && j.cartonFrom && j.cartonTotal && j.tpl) j.confirmed = true;
+    });
+    var list = selected.filter(function (j) { return j.confirmed; });
+    var skip = selected.length ? (selected.length - list.length) : 0;
+    if (!list.length) {
+      list = jobs.filter(function (j) { return j.confirmed; });
+      skip = 0;
+    }
+    if (!list.length) { ask("请先勾选要导出的行，并填完尺寸/毛重/每箱/箱号/模板。"); return; }
     var name = "S06箱唛-DD" + (meta.date || "") + (meta.factory ? "-" + meta.factory : "");
     S06Mark.exportFromJobs(list, { fileName: name }).then(function (info) {
       list.forEach(function (j) { pushHist(j, "导出"); });
-      setStatus("已导出 " + info.name);
+      persist();
+      renderTable();
+      setStatus("已导出 " + info.pages + " 页：" + info.name + "（" + list.length + " 条" + (skip ? "，未填完 " + skip + " 条不导出" : "") + "）");
     }).catch(function (e) { ask(e.message || "导出失败"); });
   }
 

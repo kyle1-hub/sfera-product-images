@@ -273,46 +273,16 @@
     };
   }
   function packingToJobs(rows) {
-    var usable = (rows || []).filter(function (r) {
-      var kind = String(r.packType || "");
-      if (kind.indexOf("拆行") >= 0) return false;
-      return true;
+    return (rows || []).filter(function (r) {
+      return String(r.packType || "").indexOf("拆行") < 0;
+    }).map(function (r) {
+      var total = intOf(r.cartonTotal || r.qtp, 1);
+      var from = intOf(r.cartonFrom, 1);
+      var to = intOf(r.cartonTo, 0);
+      if (!to) to = total;
+      var isTail = String(r.packType || "").indexOf("尾箱") >= 0 || !!r.isTail;
+      return rowToJob(r, from, to, total, isTail);
     });
-    var groups = {};
-    usable.forEach(function (r) {
-      var k = [r.po || "", r.ho || "", r.country || ""].join("|");
-      if (!groups[k]) groups[k] = { mains: [], tails: [] };
-      if (String(r.packType || "").indexOf("尾箱") >= 0) groups[k].tails.push(r);
-      else groups[k].mains.push(r);
-    });
-    var jobs = [];
-    Object.keys(groups).forEach(function (k) {
-      var g = groups[k];
-      var singleMain = g.mains.length === 1;
-      var tailQ = 0;
-      g.tails.forEach(function (t) { tailQ += intOf(t.qtp, 1); });
-      g.mains.forEach(function (r) {
-        var q = intOf(r.qtp, 1);
-        var total = (singleMain && tailQ) ? q + tailQ : q;
-        jobs.push(rowToJob(r, 1, q, total, false));
-      });
-      if (singleMain && g.tails.length) {
-        var q = intOf(g.mains[0].qtp, 1);
-        var total = q + tailQ;
-        var from = q + 1;
-        g.tails.forEach(function (t) {
-          var tq = intOf(t.qtp, 1);
-          jobs.push(rowToJob(t, from, from + tq - 1, total, true));
-          from += tq;
-        });
-      } else {
-        g.tails.forEach(function (t) {
-          var tq = intOf(t.qtp, 1);
-          jobs.push(rowToJob(t, 1, tq, tq, true));
-        });
-      }
-    });
-    return jobs;
   }
   function factoryNameOf(rows) {
     var r = (rows || []).find(function (x) { return String(x.supplierName || "").trim(); });
