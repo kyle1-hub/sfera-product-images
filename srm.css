@@ -128,9 +128,24 @@ body {
 .topbar .crumb { font-size: 14px; font-weight: 600; }
 .topbar .user { font-size: 12px; opacity: .95; }
 .content { padding: 12px; overflow: auto; flex: 1; min-width: 0; }
-.date-sep { margin: 0 4px; color: #718096; }
-.item-dates { width: auto !important; }
-.item-dates input[type="date"] { width: 138px; min-width: 138px; }
+.date-sep { margin: 0 8px; color: #718096; flex: none; }
+.item-dates {
+  width: auto !important;
+  flex: 0 0 auto;
+  max-width: none;
+  white-space: nowrap;
+}
+.item-dates label {
+  width: auto !important;
+  flex: 0 0 auto !important;
+  min-width: 96px;
+  white-space: nowrap;
+}
+.item-dates input[type="date"] {
+  width: 140px !important;
+  min-width: 140px !important;
+  max-width: 150px !important;
+}
 .card {
   background: #fff;
   border-radius: 2px;

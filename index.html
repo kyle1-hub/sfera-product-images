@@ -10,9 +10,9 @@
 <script>
 /*OFFICIAL_BOUNCE*/if (location.hostname === "127.0.0.1" || location.hostname === "localhost") { location.replace("https://kyle1-hub.github.io/sfera-product-images/"); }
 </script>
-<link rel="stylesheet" href="srm.css?v=20261130d" />
-<link rel="stylesheet" href="s06-mark.css?v=20261130d" />
-<link rel="stylesheet" href="s06-import.css?v=20261130d" />
+<link rel="stylesheet" href="srm.css?v=20261130g" />
+<link rel="stylesheet" href="s06-mark.css?v=20261130g" />
+<link rel="stylesheet" href="s06-import.css?v=20261130g" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -213,10 +213,10 @@
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261130d"></script>
-<script src="grid.js?v=20261130d"></script>
-<script src="s06-mark.js?v=20261130d"></script>
-<script src="s06-import.js?v=20261130d"></script>
+<script src="crypto-lib.js?v=20261130g"></script>
+<script src="grid.js?v=20261130g"></script>
+<script src="s06-mark.js?v=20261130g"></script>
+<script src="s06-import.js?v=20261130g"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -294,6 +294,7 @@ function bindPackKind(kind) {
   packWidths = [];
   filters = {};
   page = 1;
+  if (packKind === "s06") s06PackQueried = false;
   setView("pack");
 }
 let users = { users: [] };
@@ -469,6 +470,7 @@ const NOTICE_FILTER_COLS = [
   { key: "range", label: "RANGE" },
 ];
 let packSelected = new Set();
+let s06PackQueried = false;
 let s06Confirmed = new Set();
 function scopedHistoryRows() {
   const allow = allowedPackMenus();
@@ -485,10 +487,21 @@ function scopedHistoryRows() {
   if (currentUser.isAdmin) return chunks;
   return chunks.filter(r => rowVisibleTo(r, currentUser.username, [{ key: "supplier", label: "供应商" }]));
 }
+function s06DateRows() {
+  const from = (filters.deliveryDateFrom || "").trim();
+  const to = (filters.deliveryDateTo || "").trim();
+  return scopedPackRows().filter(row => {
+    const d = String(row.deliveryDate || "").slice(0, 10);
+    if (from && (!d || d < from)) return false;
+    if (to && (!d || d > to)) return false;
+    return true;
+  });
+}
 function sourceRowsForFilters() {
   if (view === "users") return users.users || [];
   if (view === "history") return scopedHistoryRows();
   if (view === "s06import") return (window.S06NoticeImport && S06NoticeImport.jobs && S06NoticeImport.jobs()) || [];
+  if (view === "pack" && packKind === "s06") return s06PackQueried ? s06DateRows() : [];
   return scopedPackRows();
 }
 function distinctOptions(col) {
@@ -540,6 +553,7 @@ function matchFilters(row, cols) {
   });
 }
 function filteredPackList() {
+  if (packKind === "s06" && !s06PackQueried) return [];
   return scopedPackRows().filter(row => {
     if (!matchFilters(row, packCols().filter(c => c.key !== "deliveryDate"))) return false;
     const d = String(row.deliveryDate || "").slice(0, 10);
@@ -648,13 +662,13 @@ function renderFilters() {
   if (view === "users") {
     el.innerHTML = filterControl({ key: "u_name", label: "供应商" }) +
       `<div class="item"><label>用户名</label><input data-key="u_username" placeholder="请输入" value="${esc(filters.u_username || "")}" /></div>`;
-  } else if (view === "s06import") {
+  } else if (view === "s06import" || (view === "pack" && packKind === "s06")) {
     el.innerHTML = deliveryDateRangeControl() + filterCols().map(col => filterControl(col)).join("");
   } else {
     el.innerHTML = filterCols().map(col => filterControl(col)).join("") + deliveryDateRangeControl();
   }
   act.innerHTML = `
-    <button type="button" class="btn" id="btnQuery">${view === "s06import" ? "确认" : "查询"}</button>
+    <button type="button" class="btn" id="btnQuery">${(view === "s06import" || (view === "pack" && packKind === "s06")) ? "确认" : "查询"}</button>
     <button type="button" class="btn btn-plain" id="btnReset">重置</button>
     <button type="button" class="btn btn-plain" id="btnReload2">刷新</button>
   `;
@@ -667,6 +681,7 @@ function renderFilters() {
     filters = {};
     page = 1;
     if (view === "s06import" && window.S06NoticeImport) S06NoticeImport.reset();
+    if (view === "pack" && packKind === "s06") s06PackQueried = false;
     renderFilters();
     refreshCurrentView();
   };
@@ -675,24 +690,32 @@ function renderFilters() {
     else location.reload();
   };
 }
+function requireDeliveryDates() {
+  const from = String(filters.deliveryDateFrom || "").trim();
+  const to = String(filters.deliveryDateTo || "").trim();
+  if (!from || !to) {
+    ask("请先选择客户交货日期（开始和结束），再点确认。");
+    return false;
+  }
+  if (from > to) {
+    ask("客户交货日期的开始不能晚于结束。");
+    return false;
+  }
+  return true;
+}
 function runQuery() {
   document.querySelectorAll("#filters input, #filters select").forEach(inp => {
     if (inp.dataset.key) filters[inp.dataset.key] = inp.value;
   });
   page = 1;
   if (view === "s06import") {
-    const from = String(filters.deliveryDateFrom || "").trim();
-    const to = String(filters.deliveryDateTo || "").trim();
-    if (!from || !to) {
-      ask("请先选择客户交货日期（开始和结束），再点确认。");
-      return;
-    }
-    if (from > to) {
-      ask("客户交货日期的开始不能晚于结束。");
-      return;
-    }
+    if (!requireDeliveryDates()) return;
     if (window.S06NoticeImport) S06NoticeImport.query();
     return;
+  }
+  if (view === "pack" && packKind === "s06") {
+    if (!requireDeliveryDates()) return;
+    s06PackQueried = true;
   }
   refreshCurrentView();
 }
@@ -761,6 +784,9 @@ function renderPack() {
   if (!rows.length) {
     document.getElementById("pbody").innerHTML = "";
     empty.hidden = false;
+    empty.textContent = (packKind === "s06" && !s06PackQueried)
+      ? "请先选择客户交货日期，再点确认"
+      : "暂无数据";
   } else {
     empty.hidden = true;
     document.getElementById("pbody").innerHTML = slice.map((row, i) => {
