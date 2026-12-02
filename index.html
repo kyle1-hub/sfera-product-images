@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261202e" />
-<link rel="stylesheet" href="s06-mark.css?v=20261202e" />
-<link rel="stylesheet" href="s06-import.css?v=20261202e" />
+<link rel="stylesheet" href="srm.css?v=20261202f" />
+<link rel="stylesheet" href="s06-mark.css?v=20261202f" />
+<link rel="stylesheet" href="s06-import.css?v=20261202f" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261202e"></script>
-<script src="grid.js?v=20261202e"></script>
-<script src="s06-mark.js?v=20261202e"></script>
-<script src="s06-import.js?v=20261202e"></script>
+<script src="crypto-lib.js?v=20261202f"></script>
+<script src="grid.js?v=20261202f"></script>
+<script src="s06-mark.js?v=20261202f"></script>
+<script src="s06-import.js?v=20261202f"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -663,6 +663,8 @@ function currentViewCols() {
 function currentViewRows() {
   if (view === "users") return users.users || [];
   if (view === "history") return scopedHistoryRows();
+  if (view === "s06import") return (window.S06NoticeImport && S06NoticeImport.jobs && S06NoticeImport.jobs()) || [];
+  if (view === "pack" && packKind === "s06") return s06PackQueried ? s06DateRows() : [];
   return scopedPackRows();
 }
 function isBlankValue(v) {
