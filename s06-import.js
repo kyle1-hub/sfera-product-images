@@ -177,11 +177,9 @@
       if (!contains(j.range, range)) return false;
       if (!contains(j.port, port)) return false;
       if (!contains(j.tpl, tpl)) return false;
-      var d = String(j.shipDate || "").slice(0, 10);
-      var fromEff = from ? noticeDeliveryDate(from) : "";
-      var toEff = to ? noticeDeliveryDate(to) : "";
-      if (fromEff && (!d || d < fromEff)) return false;
-      if (toEff && (!d || d > toEff)) return false;
+      var d = noticeDeliveryDate(j.shipDate);
+      if (from && (!d || d < from)) return false;
+      if (to && (!d || d > to)) return false;
       return true;
     });
   }
@@ -423,12 +421,10 @@
       renderTable();
       return;
     }
-    var fromEff = noticeDeliveryDate(from);
-    var toEff = noticeDeliveryDate(to);
     rows = rows.filter(function (r) {
-      var d = String(r.deliveryDate || "").slice(0, 10);
+      var d = noticeDeliveryDate(r.deliveryDate);
       if (!d) return false;
-      if (d < fromEff || d > toEff) return false;
+      if (d < from || d > to) return false;
       return true;
     });
     var sig = from + "|" + to + "|" + rows.length;

@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261202c" />
-<link rel="stylesheet" href="s06-mark.css?v=20261202c" />
-<link rel="stylesheet" href="s06-import.css?v=20261202c" />
+<link rel="stylesheet" href="srm.css?v=20261202d" />
+<link rel="stylesheet" href="s06-mark.css?v=20261202d" />
+<link rel="stylesheet" href="s06-import.css?v=20261202d" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261202c"></script>
-<script src="grid.js?v=20261202c"></script>
-<script src="s06-mark.js?v=20261202c"></script>
-<script src="s06-import.js?v=20261202c"></script>
+<script src="crypto-lib.js?v=20261202d"></script>
+<script src="grid.js?v=20261202d"></script>
+<script src="s06-mark.js?v=20261202d"></script>
+<script src="s06-import.js?v=20261202d"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -508,6 +508,9 @@ function valOf(row, key) {
       const id = String(row.gicode || row.id || "").trim();
       return id && s06Confirmed.has(id) ? "已确认" : "";
     }
+    if (key === "deliveryDate") {
+      return s06DeliveryFilterDate(row.deliveryDate) || "";
+    }
   }
   return row[key] == null ? "" : String(row[key]);
 }
@@ -620,10 +623,10 @@ function scopedHistoryRows() {
   return chunks.filter(r => rowVisibleTo(r, currentUser.username, [{ key: "supplier", label: "供应商" }]));
 }
 function s06DateRows() {
-  const from = s06DeliveryFilterDate(filters.deliveryDateFrom || "");
-  const to = s06DeliveryFilterDate(filters.deliveryDateTo || "");
+  const from = (filters.deliveryDateFrom || "").trim();
+  const to = (filters.deliveryDateTo || "").trim();
   return scopedPackRows().filter(row => {
-    const d = String(row.deliveryDate || "").slice(0, 10);
+    const d = s06DeliveryFilterDate(row.deliveryDate);
     if (from && (!d || d < from)) return false;
     if (to && (!d || d > to)) return false;
     return true;
@@ -688,9 +691,9 @@ function filteredPackList() {
   if (packKind === "s06" && !s06PackQueried) return [];
   return scopedPackRows().filter(row => {
     if (!matchFilters(row, packCols().filter(c => c.key !== "deliveryDate" && c.key !== "s06Ok"))) return false;
-    const d = String(row.deliveryDate || "").slice(0, 10);
-    const from = packKind === "s06" ? s06DeliveryFilterDate(filters.deliveryDateFrom || "") : (filters.deliveryDateFrom || "").trim();
-    const to = packKind === "s06" ? s06DeliveryFilterDate(filters.deliveryDateTo || "") : (filters.deliveryDateTo || "").trim();
+    const d = packKind === "s06" ? s06DeliveryFilterDate(row.deliveryDate) : String(row.deliveryDate || "").slice(0, 10);
+    const from = (filters.deliveryDateFrom || "").trim();
+    const to = (filters.deliveryDateTo || "").trim();
     if (from && (!d || d < from)) return false;
     if (to && (!d || d > to)) return false;
     if (packKind === "s06" && s06PackFilterConfirmed) {
