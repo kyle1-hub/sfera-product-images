@@ -142,21 +142,6 @@
     } catch (e) {}
     return "";
   }
-  function addDaysYmd(ymd, n) {
-    var s = String(ymd || "").slice(0, 10);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return "";
-    var d = new Date(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10)));
-    if (isNaN(d.getTime())) return "";
-    d.setDate(d.getDate() + n);
-    var mm = String(d.getMonth() + 1);
-    var dd = String(d.getDate());
-    if (mm.length < 2) mm = "0" + mm;
-    if (dd.length < 2) dd = "0" + dd;
-    return d.getFullYear() + "-" + mm + "-" + dd;
-  }
-  function noticeDeliveryDate(v) {
-    return addDaysYmd(v, -10);
-  }
   function contains(val, q) {
     if (!q) return true;
     return String(val || "").toLowerCase().indexOf(q.toLowerCase()) >= 0;
@@ -421,11 +406,7 @@
       renderTable();
       return;
     }
-    rows = rows.map(function (r) {
-      var copy = Object.assign({}, r);
-      copy.deliveryDate = noticeDeliveryDate(r.deliveryDate) || String(r.deliveryDate || "").slice(0, 10);
-      return copy;
-    }).filter(function (r) {
+    rows = rows.filter(function (r) {
       var d = String(r.deliveryDate || "").slice(0, 10);
       if (!d) return false;
       if (d < from || d > to) return false;
@@ -473,7 +454,7 @@
         layout: old ? (old.layout || "auto") : "auto",
         checked: byKey[key] ? !!byKey[key].checked : false,
         confirmed: old ? !!old.confirmed : false,
-        shipDate: noticeDeliveryDate(r.deliveryDate) || String(r.deliveryDate || "").slice(0, 10),
+        shipDate: String(r.deliveryDate || "").slice(0, 10),
         isFullSplit: old ? !!old.isFullSplit : false,
         cartonTo: old ? (old.cartonTo || "") : "",
         qtyMismatchOk: old ? !!old.qtyMismatchOk : false,
