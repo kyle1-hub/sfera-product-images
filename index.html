@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261202d" />
-<link rel="stylesheet" href="s06-mark.css?v=20261202d" />
-<link rel="stylesheet" href="s06-import.css?v=20261202d" />
+<link rel="stylesheet" href="srm.css?v=20261202e" />
+<link rel="stylesheet" href="s06-mark.css?v=20261202e" />
+<link rel="stylesheet" href="s06-import.css?v=20261202e" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261202d"></script>
-<script src="grid.js?v=20261202d"></script>
-<script src="s06-mark.js?v=20261202d"></script>
-<script src="s06-import.js?v=20261202d"></script>
+<script src="crypto-lib.js?v=20261202e"></script>
+<script src="grid.js?v=20261202e"></script>
+<script src="s06-mark.js?v=20261202e"></script>
+<script src="s06-import.js?v=20261202e"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -626,7 +626,7 @@ function s06DateRows() {
   const from = (filters.deliveryDateFrom || "").trim();
   const to = (filters.deliveryDateTo || "").trim();
   return scopedPackRows().filter(row => {
-    const d = s06DeliveryFilterDate(row.deliveryDate);
+    const d = String(valOf(row, "deliveryDate") || "").slice(0, 10);
     if (from && (!d || d < from)) return false;
     if (to && (!d || d > to)) return false;
     return true;
@@ -691,7 +691,7 @@ function filteredPackList() {
   if (packKind === "s06" && !s06PackQueried) return [];
   return scopedPackRows().filter(row => {
     if (!matchFilters(row, packCols().filter(c => c.key !== "deliveryDate" && c.key !== "s06Ok"))) return false;
-    const d = packKind === "s06" ? s06DeliveryFilterDate(row.deliveryDate) : String(row.deliveryDate || "").slice(0, 10);
+    const d = String(valOf(row, "deliveryDate") || "").slice(0, 10);
     const from = (filters.deliveryDateFrom || "").trim();
     const to = (filters.deliveryDateTo || "").trim();
     if (from && (!d || d < from)) return false;

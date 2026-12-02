@@ -177,7 +177,7 @@
       if (!contains(j.range, range)) return false;
       if (!contains(j.port, port)) return false;
       if (!contains(j.tpl, tpl)) return false;
-      var d = noticeDeliveryDate(j.shipDate);
+      var d = String(j.shipDate || "").slice(0, 10);
       if (from && (!d || d < from)) return false;
       if (to && (!d || d > to)) return false;
       return true;
@@ -421,8 +421,12 @@
       renderTable();
       return;
     }
-    rows = rows.filter(function (r) {
-      var d = noticeDeliveryDate(r.deliveryDate);
+    rows = rows.map(function (r) {
+      var copy = Object.assign({}, r);
+      copy.deliveryDate = noticeDeliveryDate(r.deliveryDate) || String(r.deliveryDate || "").slice(0, 10);
+      return copy;
+    }).filter(function (r) {
+      var d = String(r.deliveryDate || "").slice(0, 10);
       if (!d) return false;
       if (d < from || d > to) return false;
       return true;
@@ -469,7 +473,7 @@
         layout: old ? (old.layout || "auto") : "auto",
         checked: byKey[key] ? !!byKey[key].checked : false,
         confirmed: old ? !!old.confirmed : false,
-        shipDate: String(r.deliveryDate || "").slice(0, 10),
+        shipDate: noticeDeliveryDate(r.deliveryDate) || String(r.deliveryDate || "").slice(0, 10),
         isFullSplit: old ? !!old.isFullSplit : false,
         cartonTo: old ? (old.cartonTo || "") : "",
         qtyMismatchOk: old ? !!old.qtyMismatchOk : false,
