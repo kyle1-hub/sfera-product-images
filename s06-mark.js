@@ -340,10 +340,16 @@
           try {
             var name = (opts.fileName || "S06箱唛") + ".pdf";
             var blob = pdf.output("blob");
-            if (typeof downloadBlob === "function") downloadBlob(blob, name);
-            else pdf.save(name);
-            cleanup();
-            resolve({ pages: sheets.length, jobs: jobs.length, name: name });
+            var done = function () {
+              cleanup();
+              resolve({ pages: sheets.length, jobs: jobs.length, name: name });
+            };
+            if (typeof downloadBlob === "function") {
+              Promise.resolve(downloadBlob(blob, name)).then(done).catch(fail);
+            } else {
+              pdf.save(name);
+              done();
+            }
           } catch (e) { fail(e); }
           return;
         }

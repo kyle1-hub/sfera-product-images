@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261211e" />
-<link rel="stylesheet" href="s06-mark.css?v=20261211e" />
-<link rel="stylesheet" href="s06-import.css?v=20261211e" />
+<link rel="stylesheet" href="srm.css?v=20261211g" />
+<link rel="stylesheet" href="s06-mark.css?v=20261211g" />
+<link rel="stylesheet" href="s06-import.css?v=20261211g" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -262,6 +262,7 @@ try {
       <div id="dlgText"></div>
     </div>
     <div class="ft">
+      <a class="btn" id="dlgDownload" hidden href="#" download>点这里下载</a>
       <button type="button" class="btn" id="dlgOk">确定</button>
       <button type="button" class="btn btn-plain" id="dlgCancel">放弃</button>
     </div>
@@ -273,10 +274,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261211e"></script>
-<script src="grid.js?v=20261211e"></script>
-<script src="s06-mark.js?v=20261211e"></script>
-<script src="s06-import.js?v=20261211e"></script>
+<script src="crypto-lib.js?v=20261211g"></script>
+<script src="grid.js?v=20261211g"></script>
+<script src="s06-mark.js?v=20261211g"></script>
+<script src="s06-import.js?v=20261211g"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -539,13 +540,19 @@ function packCols() {
     if (ci >= 0) cols.splice(ci + 1, 0, col);
     else cols.push(col);
   }
+  if (!cols.some(c => c.key === "shipMode" || c.label === "出货方式")) {
+    const pi = cols.findIndex(c => c.key === "packType" || c.label === "装箱类型");
+    const col = { key: "shipMode", label: "出货方式" };
+    if (pi >= 0) cols.splice(pi + 1, 0, col);
+    else cols.push(col);
+  }
   return cols;
 }
 function scopedPackRows() {
   if (currentUser.isAdmin) return packing.rows || [];
   return (packing.rows || []).filter(r => rowVisibleTo(r, currentUser.username, packing.columns));
 }
-const DROPDOWN_LABELS = ["类型", "客户", "国家", "供应商", "业务员", "跟单员", "数量类型", "装箱类型", "品牌", "Range", "RANGE", "排版判定", "动作", "变更字段", "目的港", "模板"];
+const DROPDOWN_LABELS = ["类型", "客户", "国家", "供应商", "业务员", "跟单员", "数量类型", "装箱类型", "出货方式", "品牌", "Range", "RANGE", "排版判定", "动作", "变更字段", "目的港", "模板"];
 const NOTICE_FILTER_COLS = [
   { key: "tpl", label: "模板" },
   { key: "port", label: "目的港" },
@@ -756,7 +763,7 @@ function filterCols() {
   if (packKind === "s06") {
     return packCols().filter(c => ["模板", "目的港", "PO", "HO", "RANGE", "排版"].includes(c.label));
   }
-  const allow = ["发票号", "装箱号", "客户", "PO", "HO", "Range", "数量类型", "装箱类型", "品牌", "供应商", "国家"];
+  const allow = ["发票号", "装箱号", "客户", "PO", "HO", "Range", "数量类型", "装箱类型", "出货方式", "品牌", "供应商", "国家"];
   return packCols().filter(c => allow.includes(c.label) && c.key !== "deliveryDate");
 }
 function filteredUsers() {
@@ -1237,6 +1244,9 @@ function groupInvoiceOf(rows) {
 function countryGroupKeyOf(row) {
   return templateCountry(row && row.country) || String((row && row.country) || "").trim();
 }
+function shipModeKeyOf(row) {
+  return String((row && (row.shipMode || row.shipmodeName || row.shipmode)) || "").trim();
+}
 function a71ExportBlockReason(picked) {
   const list = picked || [];
   if (!list.length) return "";
@@ -1244,6 +1254,8 @@ function a71ExportBlockReason(picked) {
   if (pos.length !== 1) return "勾选的明细不是同一个 PO，请按同一 PO 导出";
   const countries = uniqueFilled(list, countryGroupKeyOf);
   if (countries.length !== 1) return "勾选的明细包含多个国家，请按同一国家导出";
+  const modes = uniqueFilled(list, shipModeKeyOf);
+  if (modes.length !== 1) return "勾选的明细不是同一种出货方式，请按同一出货方式导出";
   return "";
 }
 function groupPickedForA71Export(picked) {
@@ -1253,39 +1265,104 @@ function groupPickedForA71Export(picked) {
 function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
-function downloadBlob(blob, name) {
-  if (!blob) throw new Error("没有可下载的文件");
-  const url = URL.createObjectURL(blob);
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => {
+      const s = String(fr.result || "");
+      const i = s.indexOf(",");
+      resolve(i >= 0 ? s.slice(i + 1) : s);
+    };
+    fr.onerror = () => reject(new Error("读取导出文件失败"));
+    fr.readAsDataURL(blob);
+  });
+}
+function clickAnchorDownload(url, name, revokeAfter) {
   const a = document.createElement("a");
   a.href = url;
   a.download = name || "export.bin";
   a.rel = "noopener";
+  a.target = "_blank";
   a.style.display = "none";
   document.body.appendChild(a);
   a.click();
   setTimeout(() => {
     if (a.parentNode) a.parentNode.removeChild(a);
-    URL.revokeObjectURL(url);
-  }, 4000);
+    if (revokeAfter) URL.revokeObjectURL(url);
+  }, 8000);
+}
+function offerManualDownload(url, name) {
+  const dlg = document.getElementById("dlg");
+  const link = document.getElementById("dlgDownload");
+  const text = document.getElementById("dlgText");
+  if (!dlg || !link || !text) {
+    window.open(url, "_blank");
+    return;
+  }
+  text.textContent = "文件已生成。360 可能拦截自动下载，请点「点这里下载」。";
+  link.hidden = false;
+  link.href = url;
+  link.download = name || "export.bin";
+  link.textContent = "点这里下载";
+  document.getElementById("dlgCancel").style.display = "none";
+  dlg.classList.add("on");
+  const close = () => {
+    dlg.classList.remove("on");
+    link.hidden = true;
+    link.removeAttribute("href");
+  };
+  document.getElementById("dlgOk").onclick = close;
+  document.getElementById("dlgX").onclick = close;
+  document.getElementById("dlgCancel").onclick = close;
+}
+async function saveViaLocalServer(blob, name) {
+  if (!IS_TEST) return "";
+  try {
+    const data = await blobToBase64(blob);
+    const res = await fetch((LOCAL_API || "") + "/api/save-download", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: name || "export.bin", data }),
+    });
+    if (!res.ok) return "";
+    const info = await res.json();
+    if (!info || !info.ok || !info.url) return "";
+    return info.url;
+  } catch (e) {
+    return "";
+  }
+}
+async function downloadBlob(blob, name) {
+  if (!blob) throw new Error("没有可下载的文件");
+  const fileName = name || "export.bin";
+  const localUrl = await saveViaLocalServer(blob, fileName);
+  if (localUrl) {
+    clickAnchorDownload(localUrl, fileName, false);
+    offerManualDownload(localUrl, fileName);
+    return;
+  }
+  const url = URL.createObjectURL(blob);
+  clickAnchorDownload(url, fileName, true);
+  offerManualDownload(url, fileName);
 }
 async function downloadMany(files, zipName) {
   const list = (files || []).filter(f => f && f.blob && f.name);
   if (!list.length) throw new Error("没有可下载的文件");
   if (list.length === 1) {
-    downloadBlob(list[0].blob, list[0].name);
+    await downloadBlob(list[0].blob, list[0].name);
     return "file";
   }
   if (typeof JSZip === "undefined") {
     for (let i = 0; i < list.length; i++) {
       if (i) await sleep(400);
-      downloadBlob(list[i].blob, list[i].name);
+      await downloadBlob(list[i].blob, list[i].name);
     }
     return "many";
   }
   const zip = new JSZip();
   list.forEach(f => zip.file(f.name, f.blob));
   const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE" });
-  downloadBlob(blob, zipName || "导出.zip");
+  await downloadBlob(blob, zipName || "导出.zip");
   return "zip";
 }
 async function exportPackLabels() {
@@ -1312,8 +1389,8 @@ async function exportPackLabels() {
       files.push(await writePackExcel(templateBuf, groups[gi].rows, groups[gi].invoice, country));
     }
     const how = await downloadMany(files, "A71箱贴-" + files.length + "份.zip");
-    if (how === "zip") show("已导出 " + files.length + " 份 Excel，打成一个 ZIP。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
-    else show("已导出 Excel。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
+    if (how === "zip") show("已导出 " + files.length + " 份 Excel，打成一个 ZIP。若没自动弹出，请在提示框点「点这里下载」");
+    else show("已导出 Excel。若没自动弹出，请在提示框点「点这里下载」");
   } catch (e) {
     ask(e.message || "导出失败");
   } finally {
@@ -1853,8 +1930,8 @@ async function exportPackPdf() {
     }
     if (!files.length) { ask("没有可展开的箱数（Quantity Cartons 需大于 0）"); return; }
     const how = await downloadMany(files, "A71标签-" + files.length + "份.pdf.zip");
-    if (how === "zip") show("已导出 " + files.length + " 份 PDF，打成一个 ZIP。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
-    else show("已导出 PDF。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
+    if (how === "zip") show("已导出 " + files.length + " 份 PDF，打成一个 ZIP。若没自动弹出，请在提示框点「点这里下载」");
+    else show("已导出 PDF。若没自动弹出，请在提示框点「点这里下载」");
   } catch (e) {
     ask(e.message || "导出 PDF 失败");
   } finally {
@@ -2479,6 +2556,11 @@ function openUserModal(i) {
   document.getElementById("modal").classList.add("on");
 }
 function ask(text, onOk) {
+  const link = document.getElementById("dlgDownload");
+  if (link) {
+    link.hidden = true;
+    link.removeAttribute("href");
+  }
   document.getElementById("dlgText").textContent = String(text || "").replace(/；/g, "\n");
   document.getElementById("dlgCancel").style.display = onOk ? "" : "none";
   document.getElementById("dlg").classList.add("on");
