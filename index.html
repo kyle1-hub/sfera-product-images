@@ -14,9 +14,9 @@ try {
   if (__sess && __sess.username) document.documentElement.classList.add("sess-restore");
 } catch (e) {}
 </script>
-<link rel="stylesheet" href="srm.css?v=20261202g" />
-<link rel="stylesheet" href="s06-mark.css?v=20261202g" />
-<link rel="stylesheet" href="s06-import.css?v=20261202g" />
+<link rel="stylesheet" href="srm.css?v=20261211e" />
+<link rel="stylesheet" href="s06-mark.css?v=20261211e" />
+<link rel="stylesheet" href="s06-import.css?v=20261211e" />
 </head>
 <body>
 <div class="login-wrap" id="loginBox">
@@ -273,10 +273,10 @@ try {
 <script src="lib/html2canvas.min.js"></script>
 <script src="lib/qrcode.min.js"></script>
 <script src="lib/JsBarcode.all.min.js"></script>
-<script src="crypto-lib.js?v=20261202g"></script>
-<script src="grid.js?v=20261202g"></script>
-<script src="s06-mark.js?v=20261202g"></script>
-<script src="s06-import.js?v=20261202g"></script>
+<script src="crypto-lib.js?v=20261211e"></script>
+<script src="grid.js?v=20261211e"></script>
+<script src="s06-mark.js?v=20261211e"></script>
+<script src="s06-import.js?v=20261211e"></script>
 <script>
 let packing = { columns: [], rows: [], history: [] };
 const PACK_KINDS = { a71: "A71-装箱明细", s06: "S06-装箱明细" };
@@ -1220,24 +1220,53 @@ function templateCountry(v) {
 function invoiceKeyOf(row) {
   return String((row && row.invoice) || "").trim();
 }
-function groupPickedByInvoice(picked) {
-  const map = new Map();
-  picked.forEach(row => {
-    const k = invoiceKeyOf(row);
-    if (!map.has(k)) map.set(k, []);
-    map.get(k).push(row);
+function poKeyOf(row) {
+  return String((row && row.po) || "").trim();
+}
+function uniqueFilled(rows, getter) {
+  const out = [];
+  (rows || []).forEach(row => {
+    const k = getter(row);
+    if (k && out.indexOf(k) < 0) out.push(k);
   });
-  return [...map.entries()].map(([invoice, rows]) => ({ invoice, rows }));
+  return out;
+}
+function groupInvoiceOf(rows) {
+  return uniqueFilled(rows, invoiceKeyOf)[0] || "";
+}
+function countryGroupKeyOf(row) {
+  return templateCountry(row && row.country) || String((row && row.country) || "").trim();
+}
+function a71ExportBlockReason(picked) {
+  const list = picked || [];
+  if (!list.length) return "";
+  const pos = uniqueFilled(list, poKeyOf);
+  if (pos.length !== 1) return "勾选的明细不是同一个 PO，请按同一 PO 导出";
+  const countries = uniqueFilled(list, countryGroupKeyOf);
+  if (countries.length !== 1) return "勾选的明细包含多个国家，请按同一国家导出";
+  return "";
+}
+function groupPickedForA71Export(picked) {
+  const list = picked || [];
+  return [{ invoice: groupInvoiceOf(list), rows: list.slice() }];
 }
 function sleep(ms) {
   return new Promise(r => setTimeout(r, ms));
 }
 function downloadBlob(blob, name) {
+  if (!blob) throw new Error("没有可下载的文件");
+  const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
+  a.href = url;
+  a.download = name || "export.bin";
+  a.rel = "noopener";
+  a.style.display = "none";
+  document.body.appendChild(a);
   a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2500);
+  setTimeout(() => {
+    if (a.parentNode) a.parentNode.removeChild(a);
+    URL.revokeObjectURL(url);
+  }, 4000);
 }
 async function downloadMany(files, zipName) {
   const list = (files || []).filter(f => f && f.blob && f.name);
@@ -1266,12 +1295,13 @@ async function exportPackLabels() {
     return;
   }
   if (!picked.length) { ask("请先勾选要导出的装箱明细"); return; }
-  const countries = [...new Set(picked.map(r => templateCountry(r.country)).filter(Boolean))];
-  if (countries.length > 1) {
-    ask("勾选的明细包含多个国家，请按同一国家导出");
-    return;
-  }
-  const groups = groupPickedByInvoice(picked);
+  const block = a71ExportBlockReason(picked);
+  if (block) { ask(block); return; }
+  const groups = groupPickedForA71Export(picked);
+  const country = countryGroupKeyOf(picked[0]);
+  const btn = document.getElementById("btnExportPack");
+  const oldText = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "导出中…"; }
   try {
     if (typeof ExcelJS === "undefined") throw new Error("导出组件未加载");
     const res = await fetch("A71-label-template.xlsx?t=" + Date.now());
@@ -1279,14 +1309,15 @@ async function exportPackLabels() {
     const templateBuf = await res.arrayBuffer();
     const files = [];
     for (let gi = 0; gi < groups.length; gi++) {
-      files.push(await writePackExcel(templateBuf, groups[gi].rows, groups[gi].invoice, countries[0]));
+      files.push(await writePackExcel(templateBuf, groups[gi].rows, groups[gi].invoice, country));
     }
-    const how = await downloadMany(files, "A71箱贴-" + files.length + "份发票.zip");
-    if (how === "zip") show("已按 " + files.length + " 个发票号打成一个 ZIP 下载");
-    else if (groups.length > 1) show("已按 " + groups.length + " 个发票号分别导出 Excel");
-    else show("已导出 Excel");
+    const how = await downloadMany(files, "A71箱贴-" + files.length + "份.zip");
+    if (how === "zip") show("已导出 " + files.length + " 份 Excel，打成一个 ZIP。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
+    else show("已导出 Excel。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
   } catch (e) {
     ask(e.message || "导出失败");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldText || "导出箱贴"; }
   }
 }
 async function writePackExcel(templateBuf, picked, invoice, country) {
@@ -1541,14 +1572,15 @@ function skuOf(row) {
     comments: String(row.comments || row.comment || "").trim().slice(0, 50),
   };
 }
-function expandCartonLabels(picked) {
+function expandCartonLabels(picked, defaultInv) {
   const groups = [];
   const byInvPo = {};
+  const fallbackInv = String(defaultInv || "").trim();
   picked.forEach(row => {
     const qty = Math.max(0, Math.round(pNum(row.qtp)));
     const sku = String(row.ho || "").trim();
     const po = String(row.po || "").trim();
-    const inv = String(row.invoice || row.packnum || "").trim();
+    const inv = invoiceKeyOf(row) || fallbackInv || String(row.packnum || "").trim();
     if (!sku && !po && !qty) return;
     const skuObj = skuOf(row);
     const mixedChild = String(row.packType || "").includes("混装子");
@@ -1775,26 +1807,27 @@ async function exportPackPdf() {
     return;
   }
   if (!picked.length) { ask("请先勾选要导出的装箱明细"); return; }
-  const countries = [...new Set(picked.map(r => templateCountry(r.country)).filter(Boolean))];
-  if (countries.length > 1) {
-    ask("勾选的明细包含多个国家，请按同一国家导出");
-    return;
-  }
+  const block = a71ExportBlockReason(picked);
+  if (block) { ask(block); return; }
   const JsPDF = window.jspdf && window.jspdf.jsPDF;
   if (!JsPDF) {
     ask("PDF 组件未加载，请刷新后再试");
     return;
   }
-  const groups = groupPickedByInvoice(picked);
+  const groups = groupPickedForA71Export(picked);
+  const country = countryGroupKeyOf(picked[0]);
+  const btn = document.getElementById("btnExportPdf");
+  const oldText = btn ? btn.textContent : "";
+  if (btn) { btn.disabled = true; btn.textContent = "导出中…"; }
   try {
     const files = [];
     for (let gi = 0; gi < groups.length; gi++) {
       const rows = groups[gi].rows;
       const inv = groups[gi].invoice;
-      const labels = expandCartonLabels(rows);
+      const labels = expandCartonLabels(rows, inv);
       if (!labels.length) continue;
       labels.forEach(b => { b.boxTotal = labels.length; });
-      const meta = countryMetaOf(countries[0] || rows[0].country);
+      const meta = countryMetaOf(country || rows[0].country);
       const brandCode = brandCodeOf(rows.map(r => r.brand).find(Boolean) || "");
       const MAX = 400;
       const nChunks = Math.ceil(labels.length / MAX);
@@ -1820,10 +1853,12 @@ async function exportPackPdf() {
     }
     if (!files.length) { ask("没有可展开的箱数（Quantity Cartons 需大于 0）"); return; }
     const how = await downloadMany(files, "A71标签-" + files.length + "份.pdf.zip");
-    if (how === "zip") show("已按发票号打成一个 ZIP（" + files.length + " 个 PDF）");
-    else if (groups.length > 1) show("已按 " + groups.length + " 个发票号分别导出 PDF");
+    if (how === "zip") show("已导出 " + files.length + " 份 PDF，打成一个 ZIP。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
+    else show("已导出 PDF。若没弹出，请看浏览器下载栏或地址栏右侧拦截图标");
   } catch (e) {
     ask(e.message || "导出 PDF 失败");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = oldText || "导出PDF标签"; }
   }
 }
 

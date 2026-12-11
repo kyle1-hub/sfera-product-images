@@ -339,7 +339,9 @@
         if (i >= sheets.length) {
           try {
             var name = (opts.fileName || "S06箱唛") + ".pdf";
-            pdf.save(name);
+            var blob = pdf.output("blob");
+            if (typeof downloadBlob === "function") downloadBlob(blob, name);
+            else pdf.save(name);
             cleanup();
             resolve({ pages: sheets.length, jobs: jobs.length, name: name });
           } catch (e) { fail(e); }

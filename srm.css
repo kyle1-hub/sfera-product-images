@@ -241,7 +241,7 @@ th.drag-over { box-shadow: inset 2px 0 0 var(--srm-green); }
 }
 td {
   padding: 8px 10px; border-bottom: 1px solid #edf2f7;
-  white-space: nowrap; overflow: visible; text-overflow: clip;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 tbody tr:nth-child(even) td { background: var(--srm-row); }
 tbody tr:hover td { background: #e6f6f3; }
